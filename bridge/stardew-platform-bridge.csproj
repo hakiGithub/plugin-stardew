@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    stardew-platform-bridge
+    =======================
+    An INDEPENDENT SMAPI mod that runs alongside JunimoServer (UniqueID JunimoHost.Server).
+    It does NOT reference JunimoServer.dll and does NOT fork/patch the upstream mod; every
+    game mutation is done through the Stardew Valley engine API — the same calls the upstream
+    mod makes inside its own commands. See GameActions.cs for where each call came from.
+
+    Dependency strategy — WHY ModBuildConfig AND WHY EXPLICIT REFERENCES:
+    ----------------------------------------------------------------
+    We use Pathoschild.Stardew.ModBuildConfig (same package + version JunimoServer pins) to
+    obtain GamePath resolution, the SMAPI reference and the deploy-to-Mods target. On top of
+    that we add EXPLICIT <Reference> entries for the four game assemblies this mod calls into
+    directly, all with <Private>false</Private> so they are never copied into the mod folder.
+
+    Rationale: JunimoServer pins Pathoschild.Stardew.ModBuildConfig 4.4.0 and also keeps
+    explicit GalaxyCSharp / Steamworks.NET / Lidgren.Network references next to it. Mirroing
+    that layout means the version of the game assemblies this mod compiles against is exactly
+    the one the server image ships, instead of whatever ModBuildConfig decides is "current".
+    ModBuildConfig is kept for GamePath resolution and the deploy target only.
+
+    net6.0 is deliberate: that is the runtime Stardew Valley 1.6.15 / SMAPI 4.5.x run on
+    (see docker/smapi/build-installer.sh in the JunimoServer repo — TargetFrameworks net6.0,
+    CheckEolTargetFramework disabled). Do NOT bump to net8 without changing the game runtime.
+  -->
+
+  <PropertyGroup>
+    <AssemblyName>stardew-platform-bridge</AssemblyName>
+    <RootNamespace>GamePlatform.StardewBridge</RootNamespace>
+    <Version>0.1.0</Version>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Nullable is on, but we keep #nullable-agnostic style: every field we touch may be
+         null at runtime (Game1.CurrentEvent etc.), and the model classes use plain types so
+         they compile the same whether or not you flip this. -->
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+
+    <!-- Match the game/SMAPI assembly versions: no facades, no higher runtime requirements. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <EnableHarmony>true</EnableHarmony>
+
+    <!-- Let ModBuildConfig copy output + manifest.json into $(GamePath)/Mods on build.
+         Set to false in CI where the mod is packaged instead of deployed. -->
+    <EnableModDeploy>true</EnableModDeploy>
+    <EnableModZip>false</EnableModZip>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Provides: GamePath (from GAME_PATH env var / game-path MSBuild property), the SMAPI
+         reference, content copy and the ModDeploy target. -->
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Explicit game-assembly references. <Private>false</Private> is mandatory: SMAPI loads
+         these from the game folder; shipping copies inside the mod folder breaks mod loading. -->
+    <Reference Include="Stardew Valley">
+      <HintPath>$(GamePath)\Stardew Valley.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="StardewModdingAPI">
+      <HintPath>$(GamePath)\StardewModdingAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(GamePath)\smapi-internal\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="xTile">
+      <HintPath>$(GamePath)\xTile.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="MonoGame.Framework">
+      <HintPath>$(GamePath)\MonoGame.Framework.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

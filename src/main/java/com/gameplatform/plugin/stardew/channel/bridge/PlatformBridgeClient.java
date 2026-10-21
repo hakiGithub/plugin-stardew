@@ -73,7 +73,20 @@ public class PlatformBridgeClient {
     }
 
     public void saveNow(long instanceId) {
-        post(instanceId, "/platform/save", MAPPER.createObjectNode());
+        saveNow(instanceId, false);
+    }
+
+    /**
+     * 立即存档。
+     *
+     * <p>{@code force=true} 表示「已知有玩家在线，仍要存档」。上游的强制存档在
+     * farmhand 在线时会破坏其状态，因此 bridge 侧默认拒绝（409）。
+     * 平台侧**默认不强制**，只在用户明确确认后才传 true。
+     */
+    public void saveNow(long instanceId, boolean force) {
+        ObjectNode payload = MAPPER.createObjectNode();
+        payload.put("force", force);
+        post(instanceId, "/platform/save", payload);
     }
 
     /**
@@ -99,9 +112,15 @@ public class PlatformBridgeClient {
 
     /**
      * 从备份恢复。
+     *
+     * <p>在活世界下恢复必然损坏存档，因此 bridge 默认拒绝（409）。
+     * 平台侧恢复流程总是先停实例再恢复，因此传 {@code force=true}；
+     * 这个「先停后恢复」的顺序由服务层保证，不交给调用方。
      */
     public void restoreBackup(long instanceId, String fileName) {
-        post(instanceId, "/platform/backup/restore", body("fileName", fileName));
+        ObjectNode payload = body("fileName", fileName);
+        payload.put("force", true);
+        post(instanceId, "/platform/backup/restore", payload);
     }
 
     private ObjectNode body(String key, String value) {

@@ -1,0 +1,107 @@
+# GamePlatform · 星露谷 E2E 沙箱（模板，由 scripts/e2e-render-env.sh 渲染后使用）
+#
+# 本文件是**模板**，不是可直接 `docker compose up` 的文件。渲染产物写到
+# .local-e2e/docker-compose.e2e.yml（未提交），由各 e2e-*.sh 自动调用 compose。
+#
+# 与上游 docker-compose.yml 的差异（都记录在 docs/build.md「沙箱环境」一节）：
+#   1. 容器名与卷名带项目前缀（顶层 name 字段），避免与机器上其它 Compose 项目抢
+#      sdvd-* 容器名；项目名同时是卷名前缀，换项目名 = 换一套独立沙箱。
+#   2. settings / diagnostics 落在仓库 .local-e2e/ 下，而不是上游的 ./.local-container/。
+#   3. 容器名、端口、宿主机目录都以渲染后的字面量写出：渲染时已取过 .env.e2e 的值，
+#      渲染产物不依赖 compose 插值，免得被调用方的环境变量意外改写。
+#   4. 不带 discord-bot 与 proxy：E2E 用不到，且它们需要额外凭据/域名。
+#   5. 两个 service 显式写 healthcheck：steam-auth 用镜像自带的 `healthcheck` 子命令；
+#      server 用 `/health`（镜像里自带同类 HEALTHCHECK），比「进程还在」更严格。
+#
+# 镜像坐标与版本来自 ADR-0003（sdvd/server + sdvd/steam-service，版本钉死）。
+# 端口映射中「容器侧」固定为上游默认值，只允许改宿主机侧 —— 上游 startapp.sh 与
+# 健康检查都写死了容器内端口。
+
+name: PLACEHOLDER_PROJECT
+
+services:
+  # Steam 登录态侧车：下载游戏文件、保存会话、按需签发 Steam 票据。
+  # 没有 Steam 账号时它仍然能起来（HTTP /health 可用），只是不下载游戏。
+  steam-auth:
+    image: PLACEHOLDER_SERVER_IMAGE
+    container_name: PLACEHOLDER_PROJECT-steam-auth
+    stdin_open: true
+    tty: true
+    expose:
+      - "PLACEHOLDER_STEAM_AUTH_PORT"
+    volumes:
+      - steam-session:/data/steam-session
+      - game-data:/data/game
+    environment:
+      - PORT=PLACEHOLDER_STEAM_AUTH_PORT
+      - USER_ID=PLACEHOLDER_HOST_UID
+      - GROUP_ID=PLACEHOLDER_HOST_GID
+      - STEAM_USERNAME=PLACEHOLDER_STEAM_USERNAME
+      - STEAM_PASSWORD=PLACEHOLDER_STEAM_PASSWORD
+      - STEAM_REFRESH_TOKEN=PLACEHOLDER_STEAM_REFRESH_TOKEN
+      - VALIDATE_ON_BOOT=true
+    healthcheck:
+      # 官方 healthcheck 子命令：只探本进程 HTTP 是否活着，不触发登录。
+      test: ["CMD", "dotnet", "SteamService.dll", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+    restart: PLACEHOLDER_RESTART_POLICY
+
+  # 游戏服务端（Xvfb + VNC + HTTP API）。
+  # 游戏文件缺失时它会阻塞在「等待 steam-auth 下载完成」，而不是崩溃——这正是
+  # --skip-download 模式仍然能验证启动编排的原因。
+  server:
+    image: PLACEHOLDER_SERVER_IMAGE
+    container_name: PLACEHOLDER_PROJECT-server
+    stdin_open: true
+    tty: true
+    ports:
+      - "PLACEHOLDER_API_PORT:8080"
+      - "PLACEHOLDER_VNC_PORT:5800"
+      - "PLACEHOLDER_GAME_PORT:24642/udp"
+      - "PLACEHOLDER_QUERY_PORT:27015/udp"
+    volumes:
+      - game-data:/data/game
+      - saves:/config/xdg/config/StardewValley
+      - PLACEHOLDER_HOST_SETTINGS_DIR:/data/settings
+      - PLACEHOLDER_HOST_DIAGNOSTICS_DIR:/data/diagnostics
+    environment:
+      - SDVD_COMPOSE_REV=4
+      - STEAM_AUTH_URL=http://steam-auth:PLACEHOLDER_STEAM_AUTH_PORT
+      - SETTINGS_PATH=/data/settings/server-settings.json
+      - USER_ID=PLACEHOLDER_HOST_UID
+      - GROUP_ID=PLACEHOLDER_HOST_GID
+      - VNC_PASSWORD=PLACEHOLDER_VNC_PASSWORD
+      - SERVER_NAME=PLACEHOLDER_SERVER_NAME
+      - ALLOW_INSECURE_SETUP=PLACEHOLDER_ALLOW_INSECURE_SETUP
+      - SERVER_TPS=PLACEHOLDER_SERVER_TPS
+      - SERVER_FPS=PLACEHOLDER_SERVER_FPS
+      - AUTO_SLEEP_GRACE_SECONDS=PLACEHOLDER_AUTO_SLEEP_GRACE_SECONDS
+      - API_ENABLED=true
+      - API_PORT=8080
+      - API_KEY=PLACEHOLDER_API_KEY
+      - SERVER_PASSWORD=PLACEHOLDER_SERVER_PASSWORD
+      - MAX_LOGIN_ATTEMPTS=PLACEHOLDER_MAX_LOGIN_ATTEMPTS
+      - AUTH_TIMEOUT_SECONDS=PLACEHOLDER_AUTH_TIMEOUT_SECONDS
+      - HEALTH_CHECK_SECONDS=PLACEHOLDER_HEALTH_CHECK_SECONDS
+      - VERBOSE_LOGGING=PLACEHOLDER_VERBOSE_LOGGING
+    depends_on:
+      steam-auth:
+        condition: service_healthy
+    healthcheck:
+      # 与镜像自带 HEALTHCHECK 同义的 /health 探测（镜像内有 curl）。只说明「模组 API 线程活着」，
+      # 不代表世界已加载——三层判定见 docs/adr/0007。
+      test: ["CMD-SHELL", "curl -fsS --max-time 3 http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+      retries: 30
+    restart: PLACEHOLDER_RESTART_POLICY
+
+volumes:
+  steam-session:
+  game-data:
+  # 存档卷：e2e-down.sh 默认保留，只有 --purge 才删。
+  saves:

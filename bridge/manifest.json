@@ -1,0 +1,10 @@
+{
+  "Name": "Stardew Platform Bridge",
+  "Author": "GamePlatform",
+  "Version": "0.1.0",
+  "Description": "GamePlatform bridge: an HTTP control surface for a JunimoServer-hosted Stardew Valley server (kick / ban / unban / event / save / backup). Installed alongside JunimoServer, does not replace it.",
+  "UniqueID": "GamePlatform.StardewBridge",
+  "EntryDll": "stardew-platform-bridge.dll",
+  "MinimumApiVersion": "4.5.0",
+  "UpdateKeys": []
+}

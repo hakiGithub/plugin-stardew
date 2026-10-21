@@ -10,6 +10,13 @@ bridge/obj/
 # 研究证据快照（一次性证据，不入库）
 .work/
 
+# E2E 沙箱的本地凭据与运行时产物
+# .env.e2e 含 Steam 账号与 API Key，绝不能提交；模板 .env.e2e.example 才入库。
+.env.e2e
+.env.e2e.*
+!.env.e2e.example
+.local-e2e/
+
 # IDE
 .idea/
 .vscode/
