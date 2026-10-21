@@ -1,0 +1,7 @@
+# build
+target/
+frontend/node_modules/
+frontend/dist/
+
+# research evidence snapshots (local only)
+.work/
