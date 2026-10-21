@@ -34,9 +34,20 @@ mvn test                   # 只跑测试
 独立仓库构建的四个坑（已在 `pom.xml` 里处理，改动时勿回退）：
 
 1. `maven-compiler-plugin` 必须带 `<parameters>true</parameters>`，否则子容器注入宿主服务会报双候选 bean 二义性。
-2. 必须自带 `lombok`（`provided`）——平台父 pom 的全局 lombok 不继承。
-3. 改完 pom 或编译配置后要 `clean package`，否则增量编译会把旧 class 打进 JAR。
-4. `plugin.properties` 必须在 JAR 根目录。
+2. 改完 pom 或编译配置后要 `clean package`，否则增量编译会把旧 class 打进 JAR。
+3. `plugin.properties` 必须在 JAR 根目录。
+4. `<scope>provided</scope>` 的依赖仍是**编译期**依赖，运行时不打包——这正是我们要的效果。
+
+### 关于 Lombok
+
+平台文档建议插件自带 `lombok`（provided），但实测在本仓库的 JDK 17 + Maven 3.9 组合下注解处理器不生效（`getter/setter` 找不到），即便显式配置 `annotationProcessorPaths` 也一样。
+
+**本项目不使用 Lombok**：数据类手写访问器。数量很少，稳定性优先。`pom.xml` 里不声明 lombok 依赖。若要重新引入，请先验证 `mvn clean compile` 能生成访问器。
+
+### 平台 SDK 的注意事项（实测）
+
+- `ExtensionModel.Strategy` 是**同包顶层枚举** `com.gameplatform.plugin.extension.Strategy`，不是注解的嵌套成员。写成 `@ExtensionModel(strategy = ExtensionModel.Strategy.X)` 会编译失败。
+- `ExtensionClient` 的完整方法集：`create` / `update` / `delete` / `updateStatus` / `get` / `deleteById` / `updateStatusById` / `getById` / `list(Class, ListOptions)` / `listAll` / `count(Class, ListOptions)` / `getManagedTables`。
 
 ## 前端：构建与开发
 

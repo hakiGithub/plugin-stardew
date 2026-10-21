@@ -94,6 +94,14 @@
                     <encoding>UTF-8</encoding>
                     <!-- 独立仓库必需：缺少会导致子容器注入宿主服务时报双候选 bean 二义性 -->
                     <parameters>true</parameters>
+                    <!-- 独立仓库必需：显式声明 lombok 注解处理器 -->
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
                 </configuration>
             </plugin>
             <plugin>
