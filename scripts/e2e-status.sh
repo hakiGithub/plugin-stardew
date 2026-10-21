@@ -238,38 +238,64 @@ fmt_time() {
     printf '%02d:%02d' "$h" "$m"
 }
 
+# json_val <值>：数字原样输出，其它按 JSON 字符串转义后输出；空值输出 null。
+json_val() {
+    local v="$1"
+    if [ -z "$v" ]; then
+        printf 'null'
+        return
+    fi
+    case "$v" in
+        '' | *[!0-9.-]*) ;;
+        *)
+            printf '%s' "$v"
+            return
+            ;;
+    esac
+    printf '"%s"' "$(printf '%s' "$v" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n\r\t' '   ')"
+}
+
+json_bool() { if [ "$1" = "true" ] || [ "$1" = "1" ]; then printf 'true'; else printf 'false'; fi; }
+
 if [ "$JSON_OUT" -eq 1 ]; then
-    jq -n \
-        --arg verdict "$VERDICT" \
-        --argjson l1 "$L1_OK" --argjson l2 "$L2_OK" --argjson l3 "$L3_OK" \
-        --arg project "$E2E_PROJECT" --arg api "http://127.0.0.1:${E2E_API_PORT}" \
-        --arg server_state "$SERVER_STATE" --arg server_health "$SERVER_HEALTH" \
-        --arg steam_state "$STEAM_STATE" --arg steam_health "$STEAM_HEALTH" \
-        --arg health_status "$HEALTH_STATUS" --arg health_detail "$HEALTH_DETAIL" \
-        --arg farm "$FARM_NAME" --arg time "$TIME_OF_DAY" --arg season "$SEASON" \
-        --arg day "$DAY" --arg year "$YEAR" --arg online "$IS_ONLINE" --arg ready "$IS_READY" \
-        --arg phase "$PHASE" --arg players "$PLAYER_COUNT" --arg max_players "$MAX_PLAYERS" \
-        --arg tps "$TPS" --arg game_version "$GAME_VERSION" --arg server_version "$SERVER_VERSION" \
-        --arg invite "$INVITE" --arg conn "$CONN_CODE" --arg status_detail "$STATUS_DETAIL" \
-        '{
-            verdict: $verdict,
-            layers: {container: ($l1 == 1), service: ($l2 == 1), world: ($l3 == 1)},
-            project: $project,
-            api: $api,
-            containers: {
-                server: {state: $server_state, health: $server_health},
-                steam_auth: {state: $steam_state, health: $steam_health}
-            },
-            health: {status: $health_status, detail: $health_detail},
-            world: {
-                online: ($online == "true"), ready: ($ready == "true"),
-                farm_name: $farm, time_of_day: ($time | tonumber?),
-                season: $season, day: ($day | tonumber?), year: ($year | tonumber?),
-                phase: $phase, players: ($players | tonumber?), max_players: ($max_players | tonumber?),
-                tps: ($tps | tonumber?), game_version: $game_version, server_version: $server_version,
-                invite_code: $invite, connection_status: $conn, detail: $status_detail
-            }
-        }' | jq .
+    cat <<EOF
+{
+  "verdict": "$VERDICT",
+  "layers": {
+    "container": $(json_bool "$L1_OK"),
+    "service": $(json_bool "$L2_OK"),
+    "world": $(json_bool "$L3_OK")
+  },
+  "project": $(json_val "$E2E_PROJECT"),
+  "api": "http://127.0.0.1:${E2E_API_PORT}",
+  "containers": {
+    "server": { "state": "$SERVER_STATE", "health": "$SERVER_HEALTH" },
+    "steam_auth": { "state": "$STEAM_STATE", "health": "$STEAM_HEALTH" }
+  },
+  "health": {
+    "status": "$HEALTH_STATUS",
+    "detail": $(json_val "$HEALTH_DETAIL")
+  },
+  "world": {
+    "online": $(json_bool "$IS_ONLINE"),
+    "ready": $(json_bool "$IS_READY"),
+    "farm_name": $(json_val "$FARM_NAME"),
+    "time_of_day": $(json_val "$TIME_OF_DAY"),
+    "season": $(json_val "$SEASON"),
+    "day": $(json_val "$DAY"),
+    "year": $(json_val "$YEAR"),
+    "phase": $(json_val "$PHASE"),
+    "players": $(json_val "$PLAYER_COUNT"),
+    "max_players": $(json_val "$MAX_PLAYERS"),
+    "tps": $(json_val "$TPS"),
+    "game_version": $(json_val "$GAME_VERSION"),
+    "server_version": $(json_val "$SERVER_VERSION"),
+    "invite_code": $(json_val "$INVITE"),
+    "connection_status": $(json_val "$CONN_CODE"),
+    "detail": $(json_val "$STATUS_DETAIL")
+  }
+}
+EOF
     exit "$RC"
 fi
 

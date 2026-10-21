@@ -84,6 +84,8 @@ fail() {
 }
 
 # hint <标题> <行...>：统一缩进的多行提示块。
+# 多行提示逐行输出，不用 printf 的 $N 参数索引——那种写法在参数个数与
+# 格式串不匹配时会重复或漏行，提示反而更难读。
 hint() {
     local title="$1"
     shift
@@ -415,9 +417,9 @@ resolve_api_port() {
 # 返回 0 表示请求完成（哪怕是 4xx/5xx）；非 0 表示连接层失败。
 api_probe() {
     local path="$1"
-    local raw
     local key="${E2E_API_KEY:-}"
     local -a auth=()
+    local tmp
     if [ -n "$key" ]; then
         auth=(-H "Authorization: Bearer ${key}")
     fi
@@ -426,16 +428,28 @@ api_probe() {
     API_BODY=""
     API_CURL_ERR=""
 
-    raw="$(curl -sS --max-time "${E2E_HTTP_TIMEOUT:-8}" -w $'\n%{http_code}' \
-        "${auth[@]}" "$(e2e_api_base)${path}" 2>&1)"
-    local rc=$?
-    if [ "$rc" -ne 0 ]; then
-        API_CURL_ERR="$(printf '%s' "$raw" | tail -n 1)"
+    tmp="$(mktemp)" || return 1
+    # 不依赖 curl 的 -w（它的输出时机/格式在不同版本和嵌套 shell 里不一致），
+    # 改为把状态码写进响应头文件：HTTP/1.1 200 OK → 取第二个字段。
+    if ! curl -sS --max-time "${E2E_HTTP_TIMEOUT:-8}" \
+        -D "${tmp}.hdr" -o "${tmp}.body" \
+        "${auth[@]}" "$(e2e_api_base)${path}" 2>"${tmp}.err"; then
+        API_CURL_ERR="$(cat "${tmp}.err" 2>/dev/null || true)"
+        [ -n "$API_CURL_ERR" ] || API_CURL_ERR="curl 请求失败"
+        rm -f "$tmp" "${tmp}.hdr" "${tmp}.body" "${tmp}.err"
         return 1
     fi
-    API_HTTP_CODE="$(printf '%s' "$raw" | tail -n 1)"
-    API_BODY="$(printf '%s\n' "$raw" | sed '$d')"
-    return 0
+    API_HTTP_CODE="$(awk 'NR==1 {print $2}' "${tmp}.hdr" 2>/dev/null || true)"
+    API_BODY="$(cat "${tmp}.body" 2>/dev/null || true)"
+    rm -f "$tmp" "${tmp}.hdr" "${tmp}.body" "${tmp}.err"
+    case "$API_HTTP_CODE" in
+        [0-9][0-9][0-9]) return 0 ;;
+        *)
+            API_CURL_ERR="未能解析 HTTP 状态码：${API_HTTP_CODE:-<空>}"
+            API_HTTP_CODE=""
+            return 1
+            ;;
+    esac
 }
 
 # ---------------------------------------------------------------------------

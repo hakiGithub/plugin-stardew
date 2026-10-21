@@ -3,6 +3,8 @@ import {
   formatGameTime,
   formatGameDate,
   formatPlayerCount,
+  formatBytes,
+  formatTimestamp,
   healthPresentation,
   toViewModel,
 } from '../utils/display'
@@ -114,5 +116,39 @@ describe('toViewModel', () => {
   it('空输入不抛异常', () => {
     expect(() => toViewModel(null)).not.toThrow()
     expect(toViewModel(null).health).toBe('DOWN')
+  })
+})
+
+describe('formatBytes', () => {
+  it('小于 1KB 显示字节', () => {
+    expect(formatBytes(512)).toBe('512 B')
+  })
+
+  it('换算到 KB / MB / GB', () => {
+    expect(formatBytes(1024)).toBe('1.0 KB')
+    expect(formatBytes(1024 * 1024)).toBe('1.0 MB')
+    expect(formatBytes(1536 * 1024 * 1024)).toBe('1.5 GB')
+  })
+
+  it('无效值显示破折号', () => {
+    expect(formatBytes(null)).toBe('—')
+    expect(formatBytes(-1)).toBe('—')
+  })
+})
+
+describe('formatTimestamp', () => {
+  it('解析 ISO 时间', () => {
+    const result = formatTimestamp('2026-10-22T10:30:00Z')
+    // 只断言形状，避免依赖运行机器时区
+    expect(result).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+  })
+
+  it('空值显示破折号', () => {
+    expect(formatTimestamp('')).toBe('—')
+    expect(formatTimestamp(null)).toBe('—')
+  })
+
+  it('无法解析时原样返回，不显示 Invalid Date', () => {
+    expect(formatTimestamp('not-a-date')).toBe('not-a-date')
   })
 })

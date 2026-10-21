@@ -46,6 +46,36 @@ public abstract class StubGameClient implements StardewGameClient {
         throw notStubbed("triggerEvent");
     }
 
+    @Override
+    public void kick(long instanceId, String playerName) {
+        throw notStubbed("kick");
+    }
+
+    @Override
+    public void ban(long instanceId, String playerName) {
+        throw notStubbed("ban");
+    }
+
+    @Override
+    public void unban(long instanceId, String playerName) {
+        throw notStubbed("unban");
+    }
+
+    @Override
+    public String createBackup(long instanceId) {
+        throw notStubbed("createBackup");
+    }
+
+    @Override
+    public List<BackupEntry> listBackups(long instanceId) {
+        throw notStubbed("listBackups");
+    }
+
+    @Override
+    public void restoreBackup(long instanceId, String fileName) {
+        throw notStubbed("restoreBackup");
+    }
+
     private static GameChannelException notStubbed(String method) {
         throw new UnsupportedOperationException("测试未桩化方法：" + method);
     }

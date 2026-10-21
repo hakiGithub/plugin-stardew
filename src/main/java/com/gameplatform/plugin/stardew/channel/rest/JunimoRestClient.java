@@ -155,6 +155,43 @@ public class JunimoRestClient implements StardewGameClient {
                 "事件推进需要 bridge mod 通道，当前适配器未提供");
     }
 
+    // ---- 以下能力上游 REST 不提供，由 bridge 适配器承担（ADR-0009 通道 ②）----
+
+    @Override
+    public void kick(long instanceId, String playerName) {
+        throw requiresBridge("踢人");
+    }
+
+    @Override
+    public void ban(long instanceId, String playerName) {
+        throw requiresBridge("封禁");
+    }
+
+    @Override
+    public void unban(long instanceId, String playerName) {
+        throw requiresBridge("解封");
+    }
+
+    @Override
+    public String createBackup(long instanceId) {
+        throw requiresBridge("创建备份");
+    }
+
+    @Override
+    public List<BackupEntry> listBackups(long instanceId) {
+        throw requiresBridge("列出备份");
+    }
+
+    @Override
+    public void restoreBackup(long instanceId, String fileName) {
+        throw requiresBridge("恢复备份");
+    }
+
+    private static GameChannelException requiresBridge(String capability) {
+        return new GameChannelException(GameChannelException.Kind.BAD_RESPONSE,
+                capability + "需要 bridge mod 通道，当前适配器未提供");
+    }
+
     /**
      * 探测 /health。失败不抛出——世界是否加载由 /status 判定，
      * 健康端点不可用只说明「服务层还没起来」。

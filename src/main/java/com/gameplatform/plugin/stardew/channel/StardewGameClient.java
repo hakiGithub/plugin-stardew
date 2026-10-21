@@ -57,4 +57,44 @@ public interface StardewGameClient {
      * @param eventName 事件名，可为空
      */
     void triggerEvent(long instanceId, String eventName);
+
+    /**
+     * 踢出玩家。
+     *
+     * <p>上游只有游戏内聊天命令 {@code !kick}，外部通道都调不到，因此走 bridge（ADR-0010）。
+     */
+    void kick(long instanceId, String playerName);
+
+    /**
+     * 封禁玩家。
+     */
+    void ban(long instanceId, String playerName);
+
+    /**
+     * 解封玩家。
+     */
+    void unban(long instanceId, String playerName);
+
+    /**
+     * 创建备份，返回备份文件名。
+     */
+    String createBackup(long instanceId);
+
+    /**
+     * 列出备份。返回每项至少含 {@code fileName} 与 {@code sizeBytes}。
+     */
+    List<BackupEntry> listBackups(long instanceId);
+
+    /**
+     * 从备份恢复。
+     *
+     * <p><b>调用方必须保证实例已停止</b>——在活世界下恢复会损坏存档。
+     */
+    void restoreBackup(long instanceId, String fileName);
+
+    /**
+     * 备份条目。字段来自 bridge 的响应契约。
+     */
+    record BackupEntry(String fileName, long sizeBytes, String modifiedUtc) {
+    }
 }

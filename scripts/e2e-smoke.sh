@@ -95,10 +95,15 @@ STEAM_NAME="${E2E_PROJECT}-steam-auth"
 FAILED=0
 RESULTS=()
 
-# json_result <step> <name> <status> <message>
+# json_escape <字符串>：只做最小转义，输出适合塞进 JSON 字符串的内容。
+json_escape() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n\r\t' '   '
+}
+
+# json_result <步骤号> <名称> <pass|fail|skip> <说明>：累积一条机器可读结果。
+# 只做字符串拼接，不经 printf 格式串，避免转义问题。
 json_result() {
-    RESULTS+=("$(jq -n --arg step "$1" --arg name "$2" --arg status "$3" --arg message "$4" \
-        '{step: ($step | tonumber), name: $name, status: $status, message: $message}')")
+    RESULTS+=('{"step":'"$1"',"name":"'"$(json_escape "$2")"'","status":"'"$3"'","message":"'"$(json_escape "$4")"'"}')
 }
 
 # 共 4 步；需要跳过的步骤也要先赋值，避免 set -u 报未定义。
@@ -198,7 +203,7 @@ if ! api_probe /health; then
         "手动验证：curl -v http://127.0.0.1:${E2E_API_PORT}/health"
 elif [ "$API_HTTP_CODE" != "200" ]; then
     step_fail "/health 返回 HTTP ${API_HTTP_CODE}（期望 200）。" \
-        "响应摘要：|$(printf '%s' "$API_BODY" | head -c 300)" \
+        "响应摘要：$(printf '%s' "$API_BODY" | head -c 300)" \
         "503 通常表示端口已被占位服务接管但模组 API 还未就绪（正在启动）。" \
         "401 表示 API_KEY 不匹配：检查 .env.e2e 的 E2E_API_KEY 是否被改过。" \
         "等待并重试：scripts/e2e-smoke.sh --wait 300"
@@ -328,7 +333,7 @@ elif [ "$API_HTTP_CODE" = "401" ] || [ "$API_HTTP_CODE" = "403" ]; then
         "改完 key 后需要重建容器：scripts/e2e-up.sh --recreate"
 elif [ "$API_HTTP_CODE" != "200" ]; then
     step_fail "/players 返回 HTTP ${API_HTTP_CODE}（期望 200）。" \
-        "响应摘要：|$(printf '%s' "$API_BODY" | head -c 300)" \
+        "响应摘要：$(printf '%s' "$API_BODY" | head -c 300)" \
         "若为 503，通常是游戏尚未启动或端口由占位服务接管。"
 else
     if ! printf '%s' "$API_BODY" | jq -e '.players | type == "array"' >/dev/null 2>&1; then
@@ -355,11 +360,23 @@ fi
 # ===========================================================================
 echo >&2
 if [ "$JSON_OUT" -eq 1 ]; then
-    printf '%s\n' "${RESULTS[%%]}" | jq -s .
+    # 手工拼数组：RESULTS 每一项在 json_result 里已是合法 JSON 对象，
+    # 不依赖 jq 减少一个运行时依赖点。
+    printf '[\n'
+    first=1
+    for item in "${RESULTS[@]}"; do
+        if [ "$first" -eq 1 ]; then
+            first=0
+        else
+            printf ',\n'
+        fi
+        printf '  %s' "$item"
+    done
+    printf '\n]\n'
 fi
 
 if [ "$FAILED" -eq 0 ]; then
-    printf '%s\n' "${C_GREEN}${C_BOLD}冒烟测试通过${C_RESET}（${#RESULTS[%%]} 项，含跳过项）" >&2
+    printf '%s\n' "${C_GREEN}${C_BOLD}冒烟测试通过${C_RESET}（${#RESULTS[@]} 项，含跳过项）" >&2
     exit 0
 fi
 

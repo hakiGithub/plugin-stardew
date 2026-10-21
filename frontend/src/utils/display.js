@@ -71,6 +71,46 @@ export function healthPresentation(health) {
 }
 
 /**
+ * 把字节数格式化为人类可读。
+ */
+export function formatBytes(bytes) {
+  if (bytes === null || bytes === undefined || bytes < 0) {
+    return '—'
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`
+  }
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1024
+  let unitIndex = 0
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024
+    unitIndex += 1
+  }
+  return `${value.toFixed(1)} ${units[unitIndex]}`
+}
+
+/**
+ * 格式化 ISO 时间戳为本地时间。
+ *
+ * <p>无法解析时原样返回，而不是显示 "Invalid Date"。
+ */
+export function formatTimestamp(iso) {
+  if (!iso) {
+    return '—'
+  }
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) {
+    return String(iso)
+  }
+  const pad = (n) => String(n).padStart(2, '0')
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  )
+}
+
+/**
  * 把游戏内时间（1430 → "14:30"）与 TPS 数值等格式化辅助合并，供页面直接消费。
  */
 export function toViewModel(statusView) {

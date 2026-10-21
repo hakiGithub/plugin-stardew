@@ -1,8 +1,10 @@
 package com.gameplatform.plugin.stardew.channel;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.gameplatform.plugin.stardew.channel.bridge.PlatformBridgeClient;
 import com.gameplatform.plugin.stardew.channel.rest.JunimoRestClient;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -73,5 +75,52 @@ public class CompositeStardewGameClient implements StardewGameClient {
     @Override
     public void triggerEvent(long instanceId, String eventName) {
         bridgeClient.triggerEvent(instanceId, eventName);
+    }
+
+    // ---- 玩家：上游只有聊天命令，全走 bridge ----
+
+    @Override
+    public void kick(long instanceId, String playerName) {
+        bridgeClient.kick(instanceId, playerName);
+    }
+
+    @Override
+    public void ban(long instanceId, String playerName) {
+        bridgeClient.ban(instanceId, playerName);
+    }
+
+    @Override
+    public void unban(long instanceId, String playerName) {
+        bridgeClient.unban(instanceId, playerName);
+    }
+
+    // ---- 备份：上游无 REST，全走 bridge ----
+
+    @Override
+    public String createBackup(long instanceId) {
+        return bridgeClient.createBackup(instanceId);
+    }
+
+    @Override
+    public List<BackupEntry> listBackups(long instanceId) {
+        JsonNode array = bridgeClient.listBackups(instanceId);
+        List<BackupEntry> result = new ArrayList<>();
+        if (array != null && array.isArray()) {
+            for (JsonNode node : array) {
+                result.add(new BackupEntry(
+                        node.path("fileName").asText(""),
+                        node.path("sizeBytes").asLong(0),
+                        node.path("modifiedUtc").asText("")));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public void restoreBackup(long instanceId, String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            throw new IllegalArgumentException("备份文件名不能为空");
+        }
+        bridgeClient.restoreBackup(instanceId, fileName);
     }
 }
