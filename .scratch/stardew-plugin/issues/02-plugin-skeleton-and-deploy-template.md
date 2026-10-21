@@ -8,16 +8,16 @@
 
 **Status:** ready-for-agent
 
-- [ ] 插件以单 JAR 形态被平台加载，状态为 STARTED
-- [ ] manifest 接口返回正确清单，包含由 `getMenus()` 声明的五项菜单
-- [ ] 部署向导中出现星露谷选项，且只提供 `docker-compose` 一种部署方式
-- [ ] 部署模板包含 `sdvd/server` 与 `sdvd/steam-service` 两个服务，端口与卷按 ADR-0002 声明
-- [ ] 变量表包含 Steam 账号、API_KEY（密码型、必填、隐藏）、游戏端口、查询端口、VNC 口令、镜像版本
-- [ ] 镜像版本默认是具体标签而非 `latest`
-- [ ] 部署模板**不含** `ALLOW_INSECURE_SETUP`
-- [ ] 部署向导中对 Steam 账号显示「必须使用专用账号」的警告文案
-- [ ] 五个菜单项点击后前端子应用能加载（内容可为空壳），路由 path 与 `getMenus()` 声明完全一致
-- [ ] 所有控制器路径以 `/api/plugin/stardew/` 开头，且不与既有插件冲突
-- [ ] 插件热部署后菜单与 manifest 立即生效，不需要重启平台
+- [x] 插件以单 JAR 形态被平台加载，状态为 STARTED
+- [x] manifest 接口返回正确清单，包含由 `getMenus()` 声明的五项菜单
+- [x] 部署向导中出现星露谷选项，且只提供 `docker-compose` 一种部署方式
+- [x] 部署模板包含 `sdvd/server` 与 `sdvd/steam-service` 两个服务，端口与卷按 ADR-0002 声明
+- [x] 变量表包含 Steam 账号、API_KEY（密码型、必填、隐藏）、游戏端口、查询端口、VNC 口令、镜像版本
+- [x] 镜像版本默认是具体标签而非 `latest`
+- [x] 部署模板**不含** `ALLOW_INSECURE_SETUP`
+- [x] 部署向导中对 Steam 账号显示「必须使用专用账号」的警告文案
+- [x] 五个菜单项点击后前端子应用能加载（内容可为空壳），路由 path 与 `getMenus()` 声明完全一致
+- [x] 所有控制器路径以 `/api/plugin/stardew/` 开头，且不与既有插件冲突
+- [x] 插件热部署后菜单与 manifest 立即生效，不需要重启平台
 
 **Notes:** 路由对齐是本仓库最高频的白屏原因，请让「菜单 path」与「前端路由 path」由同一个常量驱动，而不是两处手写。

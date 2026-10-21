@@ -1,0 +1,120 @@
+package com.gameplatform.plugin.stardew.deploy;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 部署模板的安全与版本约束。
+ *
+ * <p>这些断言对应 ADR-0003（版本钉死）与 ADR-0011（保留上游「无 key 即拒绝启动」的保护），
+ * 目的是防止有人在后续迭代里把约束改回去。
+ */
+class StardewDeployTemplateTest {
+
+    private final String template = StardewDeployConfig.composeTemplate();
+
+    @Test
+    @DisplayName("模板不含 ALLOW_INSECURE_SETUP，保留无密钥即拒绝启动的保护")
+    void noInsecureSetupBypass() {
+        assertThat(template).doesNotContain("ALLOW_INSECURE_SETUP");
+    }
+
+    @Test
+    @DisplayName("默认镜像版本是具体标签，不是 latest")
+    void defaultImageVersionIsPinned() {
+        assertThat(StardewDeployConfig.DEFAULT_IMAGE_VERSION)
+                .isNotBlank()
+                .isNotEqualTo("latest");
+    }
+
+    @Test
+    @DisplayName("两个服务都使用钉死的 IMAGE_VERSION 占位符")
+    void bothServicesUsePinnedVersion() {
+        // 镜像仓库经变量注入；模板里不应出现裸的字面量镜像名
+        assertThat(template).contains("${IMAGE_REPO}:${IMAGE_VERSION}");
+        assertThat(template).contains("${STEAM_IMAGE_REPO}:${IMAGE_VERSION}");
+        // 两处都应引用 IMAGE_VERSION，不允许出现裸的 :latest
+        assertThat(countOccurrences(template, "${IMAGE_VERSION}")).isEqualTo(2);
+        assertThat(template).doesNotContain(":latest");
+    }
+
+    @Test
+    @DisplayName("镜像仓库变量默认值指向上游 JunimoServer 镜像")
+    void imageRepoDefaultsPointAtUpstream() {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> variables =
+                (List<Map<String, Object>>) StardewDeployConfig.build().get("variables");
+
+        String imageRepo = defaultValueOf(variables, "IMAGE_REPO");
+        String steamImageRepo = defaultValueOf(variables, "STEAM_IMAGE_REPO");
+
+        assertThat(imageRepo).isEqualTo("sdvd/server");
+        assertThat(steamImageRepo).isEqualTo("sdvd/steam-service");
+    }
+
+    private static String defaultValueOf(List<Map<String, Object>> variables, String name) {
+        return variables.stream()
+                .filter(v -> name.equals(v.get("name")))
+                .map(v -> (String) v.get("defaultValue"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    @DisplayName("游戏与查询端口为 UDP，且用占位符暴露")
+    void gamePortsAreUdp() {
+        assertThat(template).contains("${GAME_PORT}:24642/udp");
+        assertThat(template).contains("${QUERY_PORT}:27015/udp");
+    }
+
+    @Test
+    @DisplayName("API 端口不映射到宿主机，密钥与凭据经环境变量注入")
+    void apiPortNotPublished() {
+        assertThat(template).doesNotContain("8080:8080");
+        assertThat(template).contains("API_ENABLED=true");
+        assertThat(template).contains("API_KEY=${API_KEY}");
+        assertThat(template).contains("STEAM_USERNAME=${STEAM_USERNAME}");
+        assertThat(template).contains("STEAM_PASSWORD=${STEAM_PASSWORD}");
+    }
+
+    @Test
+    @DisplayName("steam-session 独立卷，保证重启不必重过 Steam Guard")
+    void steamSessionVolumeIsPersistent() {
+        assertThat(template).contains("sdv-steam-session:/data/steam-session");
+
+        @SuppressWarnings("unchecked")
+        List<String> volumes = (List<String>) StardewDeployConfig.build().get("namedVolumes");
+        assertThat(volumes).contains("sdv-steam-session", "sdv-game-data", "sdv-saves");
+    }
+
+    @Test
+    @DisplayName("Steam 账号变量文案明确要求专用账号")
+    void steamAccountWarnsAboutDedicatedAccount() {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> variables =
+                (List<Map<String, Object>>) StardewDeployConfig.build().get("variables");
+
+        String usernameDescription = variables.stream()
+                .filter(v -> "STEAM_USERNAME".equals(v.get("name")))
+                .map(v -> (String) v.get("description"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(usernameDescription).contains("专用");
+    }
+
+    private static int countOccurrences(String haystack, String needle) {
+        int count = 0;
+        int idx = 0;
+        while ((idx = haystack.indexOf(needle, idx)) >= 0) {
+            count++;
+            idx += needle.length();
+        }
+        return count;
+    }
+}
