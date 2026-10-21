@@ -1,0 +1,31 @@
+package com.gameplatform.plugin.stardew.channel;
+
+import java.util.List;
+
+/**
+ * 星露谷实例控制通道的<b>业务语义接口</b>。
+ *
+ * <p>这是本项目唯一的业务依赖点（ADR-0004/0009）。业务层（service、controller）
+ * 只调用这里的方法，不知道底下是 REST、bridge mod 还是容器命令。
+ *
+ * <p>好处：
+ * <ul>
+ *   <li>上游改 API 时只改适配器，业务代码不动；</li>
+ *   <li>测试可以替换实现（桩服务或 mock），不必起容器。</li>
+ * </ul>
+ *
+ * <p>所有方法在失败时抛 {@link GameChannelException}，并区分失败类别——
+ * 不返回 null 或空集合来掩盖失败。
+ */
+public interface StardewGameClient {
+
+    /**
+     * 读取实例状态快照，含三级健康判定。
+     */
+    GameStatus getStatus(long instanceId);
+
+    /**
+     * 读取在线玩家列表。
+     */
+    List<GamePlayer> listPlayers(long instanceId);
+}
