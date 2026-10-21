@@ -17,7 +17,7 @@ import java.util.Set;
  * <p>实现本插件用到的全部方法；其余抛 {@link UnsupportedOperationException}，
  * 这样一旦生产代码开始依赖未实现的语义，测试会立刻暴露。
  */
-final class InMemoryExtensionClient implements ExtensionClient {
+public final class InMemoryExtensionClient implements ExtensionClient {
 
     private final Map<String, AbstractExtension<?>> store = new LinkedHashMap<>();
     private int idSequence = 0;

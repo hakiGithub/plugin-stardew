@@ -3,11 +3,9 @@ package com.gameplatform.plugin.stardew.extension;
 import com.gameplatform.plugin.extension.InstanceDynamicInfo;
 import com.gameplatform.plugin.stardew.channel.GameChannelException;
 import com.gameplatform.plugin.stardew.channel.GameStatus;
-import com.gameplatform.plugin.stardew.channel.StardewGameClient;
+import com.gameplatform.plugin.stardew.testing.StubGameClient;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,24 +52,15 @@ class StardewInstanceInfoProviderTest {
     @Test
     @DisplayName("通道失败时返回 null 而不是抛异常（列表场景不能被单个实例拖垮）")
     void channelFailureReturnsNull() {
-        StardewGameClient failing = new StardewGameClient() {
-            @Override
-            public GameStatus getStatus(long instanceId) {
-                throw new GameChannelException(GameChannelException.Kind.UNREACHABLE, "容器未运行");
-            }
+        StardewInstanceInfoProvider provider =
+                new StardewInstanceInfoProvider(new StubGameClient() {
+                    @Override
+                    public GameStatus getStatus(long instanceId) {
+                        throw new GameChannelException(GameChannelException.Kind.UNREACHABLE, "容器未运行");
+                    }
+                });
 
-            @Override
-            public List<com.gameplatform.plugin.stardew.channel.GamePlayer> listPlayers(long instanceId) {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public void reloadSave(long instanceId) {
-                throw new UnsupportedOperationException();
-            }
-        };
-
-        assertThat(new StardewInstanceInfoProvider(failing).getInstanceInfo(INSTANCE_ID)).isNull();
+        assertThat(provider.getInstanceInfo(INSTANCE_ID)).isNull();
     }
 
     @Test
@@ -90,20 +79,10 @@ class StardewInstanceInfoProviderTest {
     }
 
     private static StardewInstanceInfoProvider providerReturning(GameStatus status) {
-        return new StardewInstanceInfoProvider(new StardewGameClient() {
+        return new StardewInstanceInfoProvider(new StubGameClient() {
             @Override
             public GameStatus getStatus(long instanceId) {
                 return status;
-            }
-
-            @Override
-            public List<com.gameplatform.plugin.stardew.channel.GamePlayer> listPlayers(long instanceId) {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public void reloadSave(long instanceId) {
-                throw new UnsupportedOperationException();
             }
         });
     }

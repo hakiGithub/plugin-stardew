@@ -130,6 +130,31 @@ public class JunimoRestClient implements StardewGameClient {
         }
     }
 
+    @Override
+    public void saveNow(long instanceId) {
+        // 上游的强制存档只有 /test/force_save，生产环境 404。
+        // 因此存档走 bridge mod 的 /platform/save；本适配器不实现，
+        // 由 PlatformBridgeAdapter 承担（见 ADR-0009 通道 ②）。
+        throw new GameChannelException(GameChannelException.Kind.BAD_RESPONSE,
+                "存档动作需要 bridge mod 通道，当前适配器未提供");
+    }
+
+    @Override
+    public void broadcast(long instanceId, String message) {
+        // 上游广播可经 WS chat_send；当前实现尚未接入 WS，
+        // 由 bridge mod 通道承担。
+        throw new GameChannelException(GameChannelException.Kind.BAD_RESPONSE,
+                "广播动作需要 bridge mod 通道，当前适配器未提供");
+    }
+
+    @Override
+    public void triggerEvent(long instanceId, String eventName) {
+        // 上游 !event 只是游戏内聊天命令，REST/FIFO/tmux 都调不到。
+        // 必须由 bridge mod 提供（ADR-0010）。
+        throw new GameChannelException(GameChannelException.Kind.BAD_RESPONSE,
+                "事件推进需要 bridge mod 通道，当前适配器未提供");
+    }
+
     /**
      * 探测 /health。失败不抛出——世界是否加载由 /status 判定，
      * 健康端点不可用只说明「服务层还没起来」。

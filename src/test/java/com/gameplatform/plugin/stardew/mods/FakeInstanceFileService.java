@@ -167,7 +167,20 @@ public final class FakeInstanceFileService implements InstanceFileService {
 
     @Override
     public String tailText(long instanceId, String relativePath, int lines, String filter, Charset charset) {
-        throw new UnsupportedOperationException();
+        String content = files.get(relativePath);
+        if (content == null) {
+            throw new IllegalArgumentException("文件不存在：" + relativePath);
+        }
+        String[] all = content.split("\r?\n", -1);
+        int from = Math.max(0, all.length - lines);
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < all.length; i++) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(all[i]);
+        }
+        return sb.toString();
     }
 
     @Override

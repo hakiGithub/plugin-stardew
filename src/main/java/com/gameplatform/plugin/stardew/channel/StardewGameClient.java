@@ -38,4 +38,23 @@ public interface StardewGameClient {
      * @throws GameChannelException 通道不可用或上游拒绝执行
      */
     void reloadSave(long instanceId);
+
+    /**
+     * 立即存档。
+     */
+    void saveNow(long instanceId);
+
+    /**
+     * 游戏内广播。
+     *
+     * @param message 1-200 字符的纯文本
+     */
+    void broadcast(long instanceId, String message);
+
+    /**
+     * 推进/触发事件。用于节日或强制过场卡住时的人工介入。
+     *
+     * @param eventName 事件名，可为空
+     */
+    void triggerEvent(long instanceId, String eventName);
 }
