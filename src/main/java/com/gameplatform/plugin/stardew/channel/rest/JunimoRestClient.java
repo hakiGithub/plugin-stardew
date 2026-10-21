@@ -119,6 +119,17 @@ public class JunimoRestClient implements StardewGameClient {
         return result;
     }
 
+    @Override
+    public void reloadSave(long instanceId) {
+        // 上游：POST /reload（ApiService.cs 的 HandlePostReloadAsync）
+        JsonNode result = sendJson(instanceId, "/reload", "POST");
+        // 上游用 success 字段表达是否受理；缺失时不阻塞（不同版本字段可能不同）
+        if (result.has("success") && !result.path("success").asBoolean(false)) {
+            String message = result.path("message").asText("上游拒绝重新加载存档");
+            throw new GameChannelException(GameChannelException.Kind.BAD_RESPONSE, message);
+        }
+    }
+
     /**
      * 探测 /health。失败不抛出——世界是否加载由 /status 判定，
      * 健康端点不可用只说明「服务层还没起来」。
@@ -139,11 +150,23 @@ public class JunimoRestClient implements StardewGameClient {
     }
 
     private JsonNode getJson(long instanceId, String path) {
+        return sendJson(instanceId, path, "GET");
+    }
+
+    /**
+     * 统一发送请求并解析 JSON。GET 与 POST 共用同一套失败分类。
+     */
+    private JsonNode sendJson(long instanceId, String path, String method) {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + path))
                 .timeout(timeout)
-                .header("Accept", "application/json")
-                .GET();
+                .header("Accept", "application/json");
+
+        if ("POST".equals(method)) {
+            builder.POST(HttpRequest.BodyPublishers.noBody());
+        } else {
+            builder.GET();
+        }
 
         String apiKey = apiKeyProvider.apiKeyOf(instanceId);
         if (apiKey != null && !apiKey.isBlank()) {

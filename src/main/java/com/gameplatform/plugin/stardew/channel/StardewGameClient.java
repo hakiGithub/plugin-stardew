@@ -28,4 +28,14 @@ public interface StardewGameClient {
      * 读取在线玩家列表。
      */
     List<GamePlayer> listPlayers(long instanceId);
+
+    /**
+     * 让实例重新加载当前存档。
+     *
+     * <p>用途：从 {@link GameStatus.HealthLevel#LOADED_NO_WORLD} 状态恢复。
+     * 参考实现里这个动作只能靠人工进 VNC 完成，是它最常被抱怨的运维缺口之一。
+     *
+     * @throws GameChannelException 通道不可用或上游拒绝执行
+     */
+    void reloadSave(long instanceId);
 }

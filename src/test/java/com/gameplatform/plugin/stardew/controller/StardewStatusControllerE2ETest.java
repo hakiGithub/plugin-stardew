@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -117,5 +118,26 @@ class StardewStatusControllerE2ETest {
     void missingInstanceId() throws Exception {
         mockMvc.perform(get("/api/plugin/stardew/status"))
                 .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    @DisplayName("重新加载存档：上游受理返回 204")
+    void reloadSaveAccepted() throws Exception {
+        stub.respondJson("/reload", "{\"success\":true}");
+
+        mockMvc.perform(post("/api/plugin/stardew/reload-save")
+                        .param("instanceId", String.valueOf(INSTANCE_ID)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("重新加载存档：上游拒绝时返回 502 并带原因")
+    void reloadSaveRejected() throws Exception {
+        stub.respondJson("/reload", "{\"success\":false,\"message\":\"世界尚未加载，无法重新加载\"}");
+
+        mockMvc.perform(post("/api/plugin/stardew/reload-save")
+                        .param("instanceId", String.valueOf(INSTANCE_ID)))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.message").value("世界尚未加载，无法重新加载"));
     }
 }

@@ -29,6 +29,13 @@ public class StardewStatusService {
     }
 
     /**
+     * 触发重新加载存档（修复「世界未加载」）。
+     */
+    public void reloadSave(long instanceId) {
+        gameClient.reloadSave(instanceId);
+    }
+
+    /**
      * 面向前端的状态视图：领域模型 + 解释文案。
      *
      * <p>{@code healthText} 的存在是为了让「世界未加载」不是干巴巴一个枚举值——

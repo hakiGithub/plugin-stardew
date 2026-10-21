@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,6 +36,15 @@ public class StardewStatusController {
     public ResponseEntity<?> status(@RequestParam("instanceId") long instanceId) {
         StardewStatusService.StatusView view = statusService.getStatus(instanceId);
         return ResponseEntity.ok(view);
+    }
+
+    /**
+     * 让实例重新加载当前存档——把「世界未加载」这个状态变成可自助修复的问题。
+     */
+    @PostMapping("/reload-save")
+    public ResponseEntity<Void> reloadSave(@RequestParam("instanceId") long instanceId) {
+        statusService.reloadSave(instanceId);
+        return ResponseEntity.noContent().build();
     }
 
     /**
