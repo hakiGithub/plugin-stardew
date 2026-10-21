@@ -89,7 +89,7 @@ class StardewDeployTemplateTest {
 
         @SuppressWarnings("unchecked")
         List<String> volumes = (List<String>) StardewDeployConfig.build().get("namedVolumes");
-        assertThat(volumes).contains("sdv-steam-session", "sdv-game-data", "sdv-saves");
+        assertThat(volumes).contains("sdv-steam-session", "sdv-game-data", "sdv-saves", "sdv-mods");
     }
 
     @Test

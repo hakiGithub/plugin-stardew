@@ -43,6 +43,10 @@ export async function apiDelete(path, options = {}) {
   return request('DELETE', path, options)
 }
 
+export async function apiPut(path, options = {}) {
+  return request('PUT', path, options)
+}
+
 async function request(method, path, options) {
   const url = new URL(PLUGIN_PREFIX + path, window.location.origin)
   Object.entries(options.query || {}).forEach(([k, v]) => {

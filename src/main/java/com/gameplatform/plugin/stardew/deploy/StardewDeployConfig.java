@@ -43,13 +43,19 @@ public final class StardewDeployConfig {
 
     /**
      * 构建整节配置。返回的是可直接交给 {@code DeployConfigDeclaration} 的 Map。
+     *
+     * <p>{@code workingDir} 必须是 <b>{@code /data}</b>，不是 {@code /data/game}。
+     * 依据上游 {@code start-game.sh}：{@code GAME_DEST_DIR=/data/game} 与
+     * {@code MODS_DEST_DIR=/data/Mods} 是<b>平级</b>目录。若把工作目录设为
+     * {@code /data/game}，{@code InstanceFileService} 的相对路径会解析到
+     * {@code /data/game/Mods}（不存在），模组功能整体失效。
      */
     public static Map<String, Object> build() {
         Map<String, Object> config = new LinkedHashMap<>();
-        config.put("workingDir", "/data/game");
+        config.put("workingDir", "/data");
         config.put("composeTemplate", composeTemplate());
         config.put("variables", variables());
-        config.put("namedVolumes", List.of("sdv-game-data", "sdv-saves", "sdv-steam-session"));
+        config.put("namedVolumes", List.of("sdv-game-data", "sdv-mods", "sdv-saves", "sdv-steam-session"));
         return config;
     }
 
@@ -74,6 +80,7 @@ public final class StardewDeployConfig {
                       - "${VNC_PORT}:5800"
                     volumes:
                       - sdv-game-data:/data/game
+                      - sdv-mods:/data/Mods
                       - sdv-saves:/config/xdg/config/StardewValley
                       - ./diagnostics:/data/diagnostics
                     environment:
@@ -103,6 +110,7 @@ public final class StardewDeployConfig {
 
                 volumes:
                   sdv-game-data:
+                  sdv-mods:
                   sdv-saves:
                   sdv-steam-session:
                 """;

@@ -95,7 +95,7 @@ class StardewExtensionTest {
         Map<String, Object> config = extension.getDeployConfigs().get(0).config();
 
         assertThat(config).containsKeys("workingDir", "composeTemplate", "variables", "namedVolumes");
-        assertThat(config.get("workingDir")).isEqualTo("/data/game");
+        assertThat(config.get("workingDir")).isEqualTo("/data");
         assertThat((String) config.get("composeTemplate")).isNotBlank();
         assertThat((List<?>) config.get("variables")).isNotEmpty();
         assertThat((List<?>) config.get("namedVolumes")).isNotEmpty();
