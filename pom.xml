@@ -94,14 +94,13 @@
                     <encoding>UTF-8</encoding>
                     <!-- 独立仓库必需：缺少会导致子容器注入宿主服务时报双候选 bean 二义性 -->
                     <parameters>true</parameters>
-                    <!-- 独立仓库必需：显式声明 lombok 注解处理器 -->
-                    <annotationProcessorPaths>
-                        <path>
-                            <groupId>org.projectlombok</groupId>
-                            <artifactId>lombok</artifactId>
-                            <version>${lombok.version}</version>
-                        </path>
-                    </annotationProcessorPaths>
+                    <!--
+                      不要在这里声明 annotationProcessorPaths！
+                      一旦显式声明，javac 只跑列表里的处理器，classpath 上的自动发现会被关闭——
+                      PF4J 的处理器因此不再生成 META-INF/extensions.idx，插件里所有 @Extension
+                      都会静默消失（表现为「插件加载了但菜单和定时任务都不生效」）。
+                      本项目不使用 Lombok（见 docs/build.md），因此保持自动发现即可。
+                    -->
                 </configuration>
             </plugin>
             <plugin>

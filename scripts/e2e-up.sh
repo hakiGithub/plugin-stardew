@@ -39,7 +39,8 @@ e2e-up.sh —— 拉起星露谷 E2E 沙箱（幂等）
                            phase=downloading）。
   --no-wait                起完容器就返回，不等「世界已加载」。
   --timeout <秒>           等待世界加载的超时，默认 900 秒。
-  --no-pull                不用 docker pull 预检/更新镜像（离线环境用）。
+  --no-pull                完全不联网拉取镜像（离线环境用）。会向 compose 传
+                           --pull never；本地缺镜像时直接失败而不是偷偷下载。
   --recreate               强制重建容器（容器配置没变时 compose 默认不重建）。
   --smoke                  起完之后接着跑 scripts/e2e-smoke.sh。
   -h, --help               显示本帮助
@@ -78,7 +79,7 @@ while [ $# -gt 0 ]; do
             ;;
         *)
             log_error "未知参数：$1"
-            usage
+            printf '用 --help 查看可用选项。\n' >&2
             exit 2
             ;;
     esac
@@ -184,7 +185,7 @@ if [ "$PULL" -eq 1 ]; then
         fi
     fi
 else
-    log_warn "按 --no-pull 跳过镜像检查（本地没有镜像时 compose 会自动拉取）。"
+    log_warn "按 --no-pull 跳过镜像预检。"
 fi
 
 # ---------------------------------------------------------------------------
@@ -201,12 +202,20 @@ else
     compose_args+=(--remove-orphans)
 fi
 
+# --no-pull 表示「不要联网拉镜像」，因此必须显式关掉 compose 自己的拉取行为。
+# 否则 compose 在本地缺镜像时会自行 pull —— 早期版本正是这样意外触发了 1.5GB 下载。
+if [ "$PULL" -eq 0 ]; then
+    compose_args+=(--pull never)
+fi
+
 if ! compose "${compose_args[@]}"; then
     hint "启动失败。常用排查：" \
         "· docker compose -p ${E2E_PROJECT} logs --tail 100 steam-auth" \
         "· docker compose -p ${E2E_PROJECT} logs --tail 100 server" \
         "· 端口被抢：scripts/e2e-up.sh 会提示改哪个 E2E_*_PORT" \
-        "· 卷权限异常：scripts/e2e-down.sh 后重来（默认保留存档）"
+        "· 卷权限异常：scripts/e2e-down.sh 后重来（默认保留存档）" \
+        "· 用了 --no-pull 但本地缺镜像：先在有网环境 pull，再 docker save/load" \
+        "· compose 过旧不支持 --pull never：升级到 Compose V2 2.20+"
     fail "'docker compose up' 失败。"
 fi
 

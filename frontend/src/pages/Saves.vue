@@ -70,7 +70,62 @@ async function restore(backup) {
   }
 }
 
-onMounted(load)
+/* ---------------- 自动备份 ---------------- */
+
+const autoBackup = ref({ configured: false })
+const intervalHours = ref(6)
+const keepCount = ref(7)
+
+async function loadAutoBackup() {
+  const instanceId = currentInstanceId()
+  if (!instanceId) return
+  try {
+    autoBackup.value = await apiGet('/auto-backup', { query: { instanceId } })
+  } catch {
+    autoBackup.value = { configured: false }
+  }
+}
+
+async function saveAutoBackup() {
+  const instanceId = currentInstanceId()
+  busy.value = 'auto'
+  message.value = ''
+  error.value = ''
+  try {
+    await apiPost('/auto-backup', {
+      query: { instanceId },
+      body: { intervalHours: Number(intervalHours.value), keepCount: Number(keepCount.value) },
+    })
+    message.value = `已设置：每 ${intervalHours.value} 小时备份一次，保留 ${keepCount.value} 份`
+    await loadAutoBackup()
+  } catch (e) {
+    error.value = e.message || '保存自动备份配置失败'
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function disableAutoBackup() {
+  if (!window.confirm('确定关闭自动备份？已有的备份不会被删除。')) {
+    return
+  }
+  const instanceId = currentInstanceId()
+  busy.value = 'auto'
+  try {
+    await apiPost('/auto-backup/disable', { query: { instanceId } })
+    message.value = '已关闭自动备份'
+    await loadAutoBackup()
+  } catch (e) {
+    error.value = e.message || '关闭失败'
+  } finally {
+    busy.value = ''
+  }
+}
+
+onMounted(() => {
+  load()
+  loadAutoBackup()
+})
 </script>
 
 <template>
@@ -115,6 +170,39 @@ onMounted(load)
         </tr>
       </tbody>
     </table>
+
+    <section class="auto-backup">
+      <h3>自动备份</h3>
+      <p class="hint">
+        由平台的定时计划体系执行，运行历史可在「任务中心 → 定时计划」查看。
+      </p>
+      <p v-if="autoBackup.configured" class="status">
+        已启用：<code>{{ autoBackup.cron }}</code>
+      </p>
+      <p v-else class="status muted">未启用</p>
+
+      <div class="auto-backup__form">
+        <label>
+          每
+          <input v-model.number="intervalHours" type="number" min="1" max="168" /> 小时备份一次
+        </label>
+        <label>
+          保留
+          <input v-model.number="keepCount" type="number" min="1" max="100" /> 份
+        </label>
+        <button class="btn btn--primary" :disabled="busy === 'auto'" @click="saveAutoBackup">
+          {{ autoBackup.configured ? '更新' : '启用' }}
+        </button>
+        <button
+          v-if="autoBackup.configured"
+          class="btn"
+          :disabled="busy === 'auto'"
+          @click="disableAutoBackup"
+        >
+          关闭
+        </button>
+      </div>
+    </section>
   </section>
 </template>
 
@@ -132,4 +220,8 @@ onMounted(load)
 .btn--primary { background: #409eff; border-color: #409eff; color: #fff; }
 .btn--danger { color: #dc2626; border-color: #fecaca; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.auto-backup { margin-top: 28px; padding-top: 16px; border-top: 1px solid #eee; }
+.auto-backup__form { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.auto-backup__form input { width: 72px; padding: 4px 8px; border: 1px solid #ddd; border-radius: 4px; }
+.status { font-size: 13px; color: #444; }
 </style>

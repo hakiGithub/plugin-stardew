@@ -68,7 +68,7 @@ while [ $# -gt 0 ]; do
             ;;
         *)
             log_error "未知参数：$1"
-            usage
+            printf '用 --help 查看可用选项。\n' >&2
             exit 2
             ;;
     esac
@@ -124,8 +124,8 @@ step_fail() {
     shift
     FAILED=$((FAILED + 1))
     log_error "$message"
-    local line
-    for line in "$%%"; do
+    local line details=("$@")
+    for line in "${details[@]}"; do
         [ -n "$line" ] && printf '         %s\n' "$line" >&2
     done
     json_result "$STEP_NO" "$STEP_NAME" "fail" "$message"

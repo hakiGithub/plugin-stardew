@@ -42,12 +42,33 @@ mvn test                   # 只跑测试
 
 平台文档建议插件自带 `lombok`（provided），但实测在本仓库的 JDK 17 + Maven 3.9 组合下注解处理器不生效（`getter/setter` 找不到），即便显式配置 `annotationProcessorPaths` 也一样。
 
-**本项目不使用 Lombok**：数据类手写访问器。数量很少，稳定性优先。`pom.xml` 里不声明 lombok 依赖。若要重新引入，请先验证 `mvn clean compile` 能生成访问器。
+**本项目不使用 Lombok**：数据类手写访问器。数量很少，稳定性优先。`pom.xml` 里不声明 lombok 依赖。
+
+### ⚠️ 绝不要在 pom 里声明 annotationProcessorPaths
+
+**这是一个会让插件「静默失效」的坑，本项目踩过一次。** 为了修 Lombok 我曾在 `maven-compiler-plugin` 里加过 `<annotationProcessorPaths>`，结果：
+
+- javac 只运行列表里声明的处理器，**classpath 上的自动发现被关闭**；
+- PF4J 的处理器因此不再生成 `META-INF/extensions.idx`；
+- 所有 `@Extension` 静默消失 —— 表现是「插件加载成功、状态 STARTED，但菜单不显示、定时任务不生效」，日志里没有任何报错。
+
+**检查方法**（每次改完 pom 必查）：
+
+```bash
+unzip -p target/plugin-stardew-1.0.0.jar META-INF/extensions.idx
+# 必须看到 com.gameplatform.plugin.stardew.StardewExtension
+```
+
+若该文件缺失或为空，说明注解处理器没跑，插件处于「装上了但什么都不工作」的状态。
 
 ### 平台 SDK 的注意事项（实测）
 
 - `ExtensionModel.Strategy` 是**同包顶层枚举** `com.gameplatform.plugin.extension.Strategy`，不是注解的嵌套成员。写成 `@ExtensionModel(strategy = ExtensionModel.Strategy.X)` 会编译失败。
 - `ExtensionClient` 的完整方法集：`create` / `update` / `delete` / `updateStatus` / `get` / `deleteById` / `updateStatusById` / `getById` / `list(Class, ListOptions)` / `listAll` / `count(Class, ListOptions)` / `getManagedTables`。
+- **SDK 要用 `1.0.0-SNAPSHOT`**，不要用 `1.0.0`。已发布的 `1.0.0` 缺 `InstanceInfoProvider`（ADR-0017）等较新的扩展点，用它编译会失败。
+- `ScheduleService.list()` 返回 `PageResult<ScheduleVO>` 而不是 `List`；`ScheduleUpdateRequest` 只有 setter，没有 builder。
+- `InstanceFileService.listFiles()` 返回的是 `FileAccessService.FileInfo`（嵌套类型），不是 `InstanceFileService.FileInfo`。
+- 子容器的 `@ControllerAdvice` 对宿主 DispatcherServlet **不可见**。异常映射必须由控制器自己提供（本项目用 `StardewControllerSupport` 基类）。
 
 ## 前端：构建与开发
 
@@ -90,43 +111,181 @@ PLUGIN_ID=plugin-stardew JAR_NAME=plugin-stardew-1.0.0 \
 | 档 2 | 真实容器（`sdvd/server` + `sdvd/steam-service`） | Linux + Docker + Compose V2 + Steam 账号 | 发布前 |
 | 档 3 | 桥接 mod 的逻辑单测 | .NET SDK | 相关票 |
 
-### 档 2 的环境要求（不绑定特定机器）
+## 沙箱环境（档 2 / 档 3 的运行时）
 
-需要**任意**满足以下条件的 Linux + Docker 环境：
+档 2 要跑真实容器。这一节只讲**怎么把沙箱拉起来和弄回去**；基础件（镜像、变量、卷）的
+出处见 `docs/adr/0003`（镜像与版本钉死）与 `docs/adr/0008`（Steam 账号）。
 
-- Docker Engine 20+ 与 `docker compose`（V2，不是 V1 的 `docker-compose`）
-- 内存 ≥ 2 GB（官方最低；推荐 4 GB）
-- 磁盘 ≥ 2 GB（游戏文件约 1.5 GB）
-- 一个**拥有星露谷的专用 Steam 账号**
-
-当前可用的执行环境是 WSL2 Ubuntu 22.04（Docker 29.1.3 / Compose V2 / 3GB 内存）。**换成独立 Linux 主机、CI runner 或容器化 runner 同样成立**——档 2 的验收标准不依赖具体机器。
-
-### 专用 Steam 账号是硬限制
-
-**服务器的 Steam 账号不能与任何玩家的游戏客户端共用。** Steam 同一账号只允许一个活跃会话：一旦客户端登录，服务器会被登出，之后所有重连都会失败（即使邀请码没变、且看起来一切正常）。
-
-部署时务必使用独立账号，并确保该账号也拥有星露谷。
-
-### 首次启动的人工步骤
-
-第一次启动会下载游戏文件，期间可能需要 Steam Guard 验证码：
-
-1. `docker attach <容器名>` 输入验证码（**输入时不回显是正常的**）。
-2. 离开用 `Ctrl+P Ctrl+Q`，**绝不能用 `Ctrl+C`** —— 那会杀掉下载进程。
-3. 等待下载完成（约 1.5 GB）。
-
-后续重启不需要重过 Steam Guard：登录态保存在 `sdv-steam-session` 卷里。
-
-### 档 2 的重建
-
-环境损坏时（容器残留、卷状态异常）：
+所有脚本在 `scripts/` 下，**不绑定 WSL**：任意 Linux + Docker 环境都能跑，包括独立主机、
+CI runner、云主机。脚本本身只依赖 `bash`（4+）、`docker`（含 `docker compose` V2）、`curl`、`jq`。
 
 ```bash
-docker compose -p <实例名> down -v
-docker compose -p <实例名> up -d
+scripts/e2e-up.sh          # 拉起
+scripts/e2e-status.sh      # 看状态
+scripts/e2e-smoke.sh       # 跑一遍冒烟
+scripts/e2e-down.sh        # 收回（默认保留存档）
 ```
 
-`-v` 会删除卷——**只有在确认可以丢弃存档时才这么做**。保留存档的重建去掉 `-v`。
+每个脚本都支持 `--help`。输出是中文，带颜色；**没有 TTY 时（CI、重定向到文件）自动降级为纯文本**。
+
+### 前置条件与安装（缺什么脚本会直说）
+
+| 依赖 | 用途 | 缺失时的安装 |
+|---|---|---|
+| `docker` + 守护进程 | 跑容器 | `curl -fsSL https://get.docker.com | sudo sh -s -- --mirror Aliyun`；再把用户加入 `docker` 组 |
+| `docker compose`（V2 子命令） | 编排 | `sudo apt-get install -y docker-compose-v2`；V1 的 `docker-compose` 不算 |
+| `curl` | 探测 `/health`、`/status` | `sudo apt-get install -y curl` |
+| `jq` | 解析 API JSON | `sudo apt-get install -y jq` |
+| `ss` 或 `netstat`（iproute2/net-tools） | 端口冲突检测 | 缺失时脚本降级为「跳过端口检查」并警告 |
+
+内存与磁盘：官方最低 2 GB，推荐 4 GB；磁盘另需 ≥ 2 GB（游戏文件约 1.5 GB）。
+`e2e-up.sh` 会在启动前读 `/proc/meminfo`，**3 GB 环境会明确警告但不阻断**；实测占用见文末。
+
+### 日常流程
+
+```bash
+# 1. 首次：脚本会自动从 .env.e2e.example 生成 .env.e2e 并提示你改哪里
+scripts/e2e-up.sh
+
+# 2. 用专用 Steam 账号跑完整流程（下载游戏 → 加载世界 → 等待 /status 就绪）
+#    首次登录可能需要 Steam Guard 验证码：
+docker attach stardew-e2e-steam-auth
+#    输入验证码（不回显是正常的），离开用 Ctrl+P Ctrl+Q —— 绝不能用 Ctrl+C
+
+# 3. 常看就用：
+scripts/e2e-status.sh          # 三层状态
+scripts/e2e-smoke.sh --wait 600
+```
+
+`e2e-up.sh` 是幂等的：重复执行只核对配置，容器配置真的变了才会重建；项目下多余的容器会被
+`--remove-orphans` 收掉。它不会重复创建卷，也不会动已有存档。
+
+### 三层健康判定（与 ADR-0007 对齐）
+
+`e2e-status.sh` 的判据就是插件 `InstanceInfoProvider` 的那三层：
+
+| 层 | 判据 | 失败态 | 退出码 |
+|---|---|---|---|
+| ① 容器 | `server` 与 `steam-auth` 都在跑，且 healthcheck 不是 `unhealthy` | `DOWN` | 5 |
+| ② 服务 | `GET /health` → 200 且 `status=ok` | `STARTING` | 4 |
+| ③ 世界 | `GET /status` → `isOnline=true`、`farmName` 非空、`timeOfDay≠0` | `LOADED_NO_WORLD` | 3 |
+
+第 ② 层是「假绿」的守卫：容器起来、API 通了，但存档没加载。**这时面板不能显示正常**，
+所以脚本把它单独作为一个状态报出来，并给出下一步。全绿退出码 0，可直接用于 CI 门禁：
+
+```bash
+scripts/e2e-status.sh -q       # 只打一行结论
+scripts/e2e-status.sh --json   # 机器可读（CI / 其它脚本）
+```
+
+### 没有 Steam 账号时也能验证启动流程
+
+**账号只在「下载游戏文件」和「建立联机会话」时需要**，容器编排本身不需要。上游
+`sdvd/steam-service` 在没有凭据时也能正常起 HTTP 服务（`/health` 返回 200），
+`sdvd/server` 则会阻塞在「等待游戏文件下载完成」——**这正是可以验证的部分**：
+
+```bash
+scripts/e2e-up.sh --skip-download
+```
+
+它能验证：两个容器被正确创建/启动、healthcheck 生效、`steam-auth` 的 HTTP 侧车可用、
+`server` 正确等待它、端口映射与卷挂载与 UID/GID 正确、`.local-e2e/settings` 可写、
+断开重来不残留容器或卷。
+
+**它不能验证**：游戏文件下载、世界加载、`/status` 的农场名与时间字段、玩家联机。
+这些必须有专用 Steam 账号。脚本在这种情况下会明确报出 `phase=downloading`，而不是假装成功。
+
+想单独验证 `e2e-status.sh` / `e2e-smoke.sh` 的判定逻辑（不碰 Docker、不碰网络）时，
+可以用假 API 回放各个相位：
+
+```bash
+scripts/e2e-fake-api.sh --phase starting --port 18080 &   # downloading|starting|degraded|loaded
+E2E_API_PORT=18080 scripts/e2e-smoke.sh
+```
+
+它只是测试桩，不是沙箱的一部分。
+
+### 端口
+
+默认宿主机端口：游戏 `24642/udp`、查询 `27015/udp`、API `8080`、VNC `5800`。
+`e2e-up.sh` 在启动前逐个检测，被占用就报错并指出**是谁占着**（含冲突的容器名）。
+改 `.env.e2e` 里的 `E2E_*_PORT` 即可换端口；容器内端口是上游写死的，只有宿主机侧可变。
+
+`27015/udp` 最容易撞——LinuxGSM 系列（DST、7DTD 等）默认就占它。
+
+### 停止、重建、丢弃
+
+```bash
+scripts/e2e-down.sh            # 停容器、删网络，**保留全部卷**
+scripts/e2e-down.sh --rm-run-dir   # 再顺手删 .local-e2e/（渲染产物与 settings）
+scripts/e2e-down.sh --purge    # 连存档一起删（不可恢复，交互需再输项目名）
+```
+
+存档卷（`stardew-e2e_saves`）默认保留：**存档是玩家的共同财产**，收集器顺手清掉的话
+没有办法找回。同理 `game-data`（1.5 GB 游戏文件）与 `steam-session`（登录态）也保留，
+下次 `e2e-up.sh` 可以从原处继续，不必重下载、不必重过 Steam Guard。
+
+环境彻底损坏时（容器残留、卷状态异常）：
+
+```bash
+scripts/e2e-down.sh --purge --yes   # 只有确认可以丢弃存档时才用
+scripts/e2e-up.sh
+```
+
+### 换到别的 Linux 环境（不绑定 WSL）
+
+脚本里没有写死任何 WSL 路径。迁移到别的机器上只需要：
+
+1. **把仓库 clone 到该机器**（或在 CI 里 checkout）。不要依赖 `/mnt/d` 这类 WSL 挂载路径
+   做 bind mount —— Docker 守护进程看不到宿主机的 Windows 盘符，只有 WSL 里的（集成）Docker
+   才有 `/mnt/c` 之类。`.local-e2e/` 就在仓库里，随仓库走即可。
+2. 装齐上表里的四个依赖，确认 `docker info` 能连通守护进程。
+3. `cp .env.e2e.example .env.e2e` 后填 Steam 账号（或用 CI secret 注入，见下）。
+4. `scripts/e2e-up.sh`。
+
+需要改的只有 `.env.e2e`。脚本会用 `docker compose config` 能接受的写法渲染一份
+`.local-e2e/docker-compose.e2e.yml`，所以不需要在各环境里各自手改 compose 文件。
+
+**CI / 无人值守环境**：
+
+```bash
+# 凭据从 CI secret 注入，不落盘（覆盖 .env.e2e 里的同名项）
+export E2E_STEAM_USERNAME=... E2E_STEAM_PASSWORD=... E2E_API_KEY=...
+scripts/e2e-up.sh --no-pull --timeout 1800
+scripts/e2e-smoke.sh
+```
+
+CI 里的状态门禁直接用退出码：`0` 全绿、`3` 世界未加载、`4` 启动中、`5` 容器不在跑。
+
+**Rootless Docker**：把 `.env.e2e` 的 `E2E_UID`/`E2E_GID` 都设为 `0`（rootless 下容器内 0 即宿主用户）。
+普通用户不填即可，脚本取 `id -u` / `id -g`。
+
+### 沙箱与生产部署的差异
+
+沙箱只起 `server` 与 `steam-auth`，**不起** `discord-bot` 与 `proxy`（`caddy`）：
+
+- 它们需要额外的凭据/域名，与档 2 的验收目标无关；
+- `proxy` 会占用 80/443，容易和主机上别的服务打架。
+
+沙箱的容器名与卷名都带项目前缀（`stardew-e2e-*`），不会和别的 Compose 项目里的
+`sdvd-server`、`saves` 之类撞名。改 `E2E_PROJECT` 就等于另起一套互不干扰的沙箱。
+
+### 故障速查
+
+| 现象 | 先看 | 常见原因 |
+|---|---|---|
+| `e2e-status.sh` 报 `DOWN` | `docker ps -a --filter name=^stardew-e2e-` | 项目名不匹配 / 容器已退出 |
+| 报 `STARTING` 很久 | `docker logs -f stardew-e2e-steam-auth` | 正在下载（1.5 GB）/ 等待 Steam Guard |
+| 报 `LOADED_NO_WORLD` | `docker logs --tail 120 stardew-e2e-server \| grep -iE 'save\|farm\|load'` | 存档未生成或损坏；`/health` 的 `isFrozen` 可确认是否卡住 |
+| `e2e-up.sh` 说端口冲突 | 输出里会给占用者与容器名 | 改 `.env.e2e` 的端口，或停掉占用者 |
+| 上游退出码 1 且日志提 `API_KEY` | `docker logs stardew-e2e-server` | 上游要求「API 开时必须有关键字」；`.env.e2e` 留空时脚本会自动塞本地占位 key |
+| `.local-e2e/` 下的文件属 root | `ls -ln .local-e2e` | `E2E_UID`/`E2E_GID` 与当前用户不一致 |
+
+### 实测记录
+
+| 环境 | 日期 | 结论 |
+|---|---|---|
+| WSL2 Ubuntu 22.04 / Docker 29.1.3 / Compose 2.40.3 / 3.8 GB 内存 | 2026-10-22 | 前置检查、配置渲染、端口冲突检测、三层状态与冒烟判定的**脚本逻辑**已实测通过（用 `e2e-fake-api.sh` 回放各相位）。**未实拉镜像**（1.5 GB），容器资源占用留待首次真实运行补记到本表。 |
 
 ## 已知环境坑
 
