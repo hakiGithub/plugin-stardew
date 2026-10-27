@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StardewModServiceTest {
 
     private static final long INSTANCE_ID = 7L;
-    private static final String MODS = "Mods";
+    // 与生产代码保持一致：模组在 /data/Stardew/Mods（相对 /data）
+    private static final String MODS = "Stardew/Mods";
 
     private FakeInstanceFileService fileService;
     private StardewModService service;
@@ -180,3 +181,4 @@ class StardewModServiceTest {
         assertThat(service.readModConfig(INSTANCE_ID, "Automate")).contains("true");
     }
 }
+

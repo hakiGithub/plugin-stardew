@@ -25,11 +25,30 @@ class StardewDeployTemplateTest {
     }
 
     @Test
-    @DisplayName("默认镜像版本是具体标签，不是 latest")
-    void defaultImageVersionIsPinned() {
+    @DisplayName("默认镜像版本不使用游戏版本号（上游按自己的发布号打标签）")
+    void defaultImageVersionIsNotAGameVersion() {
+        // ADR-0003 原意是钉死标签，但上游不发「游戏版本号」标签：
+        // sdvd/server 的标签是 latest / preview / 上游发布版本（如 1.0.0）。
+        // 曾经写成 "1.6.15"，导致 docker pull 必然 404。
         assertThat(StardewDeployConfig.DEFAULT_IMAGE_VERSION)
                 .isNotBlank()
-                .isNotEqualTo("latest");
+                .as("游戏版本号不是有效的上游镜像标签")
+                .isNotEqualTo("1.6.15");
+    }
+
+    @Test
+    @DisplayName("IMAGE_VERSION 变量可被用户覆盖（便于手动钉到上游发布号）")
+    void imageVersionIsUserOverridable() {
+        @SuppressWarnings("unchecked")
+        var variables = (java.util.List<java.util.Map<String, Object>>) StardewDeployConfig.build().get("variables");
+        var imageVersion = variables.stream()
+                .filter(v -> "IMAGE_VERSION".equals(v.get("name")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(imageVersion.get("required"))
+                .as("有默认值时不该标为必填")
+                .isEqualTo(false);
+        assertThat(imageVersion.get("defaultValue")).isEqualTo(StardewDeployConfig.DEFAULT_IMAGE_VERSION);
     }
 
     @Test
@@ -90,6 +109,25 @@ class StardewDeployTemplateTest {
         @SuppressWarnings("unchecked")
         List<String> volumes = (List<String>) StardewDeployConfig.build().get("namedVolumes");
         assertThat(volumes).contains("sdv-steam-session", "sdv-game-data", "sdv-saves", "sdv-mods");
+    }
+
+    @Test
+    @DisplayName("游戏目录挂到 /data/Stardew —— 实测镜像路径，不是源码快照里的 /data/game")
+    void gameVolumeUsesMeasuredPath() {
+        assertThat(template)
+                .as("实测 sdvd/server:latest 的 GAME_DEST_DIR 是 /data/Stardew")
+                .contains("sdv-game-data:/data/Stardew")
+                .doesNotContain("sdv-game-data:/data/game");
+    }
+
+    @Test
+    @DisplayName("模组卷挂在 SMAPI 默认加载目录 /data/Stardew/Mods")
+    void modsVolumeUsesSmapiDefaultPath() {
+        assertThat(template)
+                .as("SMAPI 未传 --mods-path，加载的是 <游戏目录>/Mods")
+                .contains("sdv-mods:/data/Stardew/Mods")
+                // /data/Mods 是 init_mods() 每次启动清空重建的暂存区，不能挂模组
+                .doesNotContain("sdv-mods:/data/Mods\n");
     }
 
     @Test

@@ -24,8 +24,18 @@ public class StardewModService {
 
     private static final Logger log = LoggerFactory.getLogger(StardewModService.class);
 
-    /** 相对实例工作目录（/data）的模组目录。 */
-    static final String MODS_DIR = "Mods";
+    /**
+     * 相对实例工作目录（{@code /data}）的模组目录。
+     *
+     * <p><b>实测确认</b>（{@code sdvd/server:latest} 的 {@code /startapp.sh}）：
+     * 游戏装在 {@code /data/Stardew}，SMAPI 启动时没有传 {@code --mods-path}，
+     * 因此加载的是它默认的 {@code /data/Stardew/Mods}。
+     *
+     * <p>不要改用 {@code Mods}（即 {@code /data/Mods}）——那是启动脚本的暂存区，
+     * {@code init_mods()} 每次启动都会 {@code rm -rf /data/Mods/smapi/} 再重建，
+     * 用户装的模组会凭空消失。
+     */
+    static final String MODS_DIR = "Stardew/Mods";
 
     /** manifest 文件名。 */
     static final String MANIFEST_FILE = "manifest.json";

@@ -155,6 +155,31 @@ PLUGIN_ID=plugin-stardew JAR_NAME=plugin-stardew-1.0.0 \
 档 2 要跑真实容器。这一节只讲**怎么把沙箱拉起来和弄回去**；基础件（镜像、变量、卷）的
 出处见 `docs/adr/0003`（镜像与版本钉死）与 `docs/adr/0008`（Steam 账号）。
 
+### 本机网络限制（实测，2026-10）
+
+这台开发机的 Docker 网络有几处会绊住流程，记录在此以免重复排查：
+
+| 现象 | 原因 | 处置 |
+|---|---|---|
+| `docker pull` 报 `dial tcp 127.0.0.1:443` | WSL 的 DNS 把 `hub.docker.com` / `registry-1.docker.io` 污染成 `127.0.0.1` | 走加速源，见下 |
+| 公共 DNS 也返回假地址 | 链路上有 DNS 劫持（解析结果是 `face:b00c` 段） | 无法用公共 DNS 绕过，只能靠加速源 |
+| `api.nuget.org` 超时 100s | 直连不可达 | 用持久化缓存卷命中后离线构建 |
+
+**可用镜像加速源**（各源支持的仓库不同，需按需切换）：
+
+```bash
+# 诊断：DNS 是否被污染、哪些加速源在线、哪些镜像拉得到
+bash scripts/diagnose-docker-net.sh
+# 通过指定源拉取并打回标准名字
+MIRROR=docker.1panel.live bash scripts/pull-upstream-images.sh
+```
+
+实测结果：`docker.1panel.live` 与 `docker.m.daocloud.io` 均在线，但**加速源普遍不覆盖
+`library/*` 与 `sdvd/*` 这类路径**，因而探测结果为「拉不到」时不能据此断定镜像不存在。
+
+**注意**：判断「远程是否可用」时，不能只看 `docker image inspect` —— 本地缓存命中会让
+检查假成功。这个坑实际踩过一次。
+
 所有脚本在 `scripts/` 下，**不绑定 WSL**：任意 Linux + Docker 环境都能跑，包括独立主机、
 CI runner、云主机。脚本本身只依赖 `bash`（4+）、`docker`（含 `docker compose` V2）、`curl`、`jq`。
 

@@ -28,10 +28,18 @@ public final class StardewDeployConfig {
     public static final String STEAM_IMAGE_REPO = "sdvd/steam-service";
 
     /**
-     * 默认镜像标签：钉死，不用 latest。
-     * 与 {@code docs/compatibility.md} 的兼容矩阵保持一致（ADR-0003）。
+     * 默认镜像标签。
+     *
+     * <p>ADR-0003 原本要求钉死具体标签，但**上游并不按游戏版本号打标签**：
+     * {@code sdvd/server} 的标签是上游自己的发布版本（如 {@code 1.0.0}、
+     * {@code 1.1.0-preview.3}）或 {@code latest}/{@code preview}。
+     * 此前这里写的 {@code "1.6.15"} 是游戏版本号，该标签不存在，拉取必然失败。
+     *
+     * <p>因此默认取 {@code latest}，并把「存档可能被意外升级」的风险显式记录在
+     * {@code docs/compatibility.md}，由插件侧的定时备份（票 10）兜底。
+     * 待确认上游存在稳定版本标签后，再改回钉死策略。
      */
-    public static final String DEFAULT_IMAGE_VERSION = "1.6.15";
+    public static final String DEFAULT_IMAGE_VERSION = "latest";
 
     public static final String DEFAULT_GAME_PORT = "24642";
     public static final String DEFAULT_QUERY_PORT = "27015";
@@ -44,11 +52,15 @@ public final class StardewDeployConfig {
     /**
      * 构建整节配置。返回的是可直接交给 {@code DeployConfigDeclaration} 的 Map。
      *
-     * <p>{@code workingDir} 必须是 <b>{@code /data}</b>，不是 {@code /data/game}。
-     * 依据上游 {@code start-game.sh}：{@code GAME_DEST_DIR=/data/game} 与
-     * {@code MODS_DEST_DIR=/data/Mods} 是<b>平级</b>目录。若把工作目录设为
-     * {@code /data/game}，{@code InstanceFileService} 的相对路径会解析到
-     * {@code /data/game/Mods}（不存在），模组功能整体失效。
+     * <p>{@code workingDir} 取 <b>{@code /data}</b>。实测镜像（{@code sdvd/server:latest}）
+     * 的目录结构是：
+     * <pre>
+     * /data/Stardew       游戏 + SMAPI（GAME_DEST_DIR）
+     * /data/Stardew/Mods  SMAPI 默认加载的模组目录
+     * /data/Mods          启动时由 init_mods() 清空重建的暂存区
+     * </pre>
+     * 因此 {@code InstanceFileService} 的相对路径需以 {@code /data} 为根，
+     * 模组路径写作 {@code Stardew/Mods}。
      */
     public static Map<String, Object> build() {
         Map<String, Object> config = new LinkedHashMap<>();
@@ -62,8 +74,20 @@ public final class StardewDeployConfig {
     /**
      * compose 模板。
      *
-     * <p>注意：{@code GAME_PORT} 与 {@code QUERY_PORT} 用 udp；API 端口<b>不映射到宿主机</b>——
-     * 插件后端经容器网络/exec 访问，宿主机无需暴露（ADR-0009）。
+     * <p><b>目录约定以实测镜像为准，不是以源码快照为准。</b>（2026-10 用
+     * {@code sdvd/server:latest} 实际跑 {@code /startapp.sh} 核对过）：
+     * <ul>
+     *   <li>{@code GAME_DEST_DIR=/data/Stardew} —— 游戏与 SMAPI 装在这里，
+     *       <b>不是</b>源码快照里的 {@code /data/game}；</li>
+     *   <li>SMAPI 的模组目录是它默认寻址的 {@code <游戏目录>/Mods}，即
+     *       {@code /data/Stardew/Mods}。启动脚本未传 {@code --mods-path}。</li>
+     *   <li>{@code /data/Mods} 是<b>暂存区</b>：{@code init_mods()} 每次启动先
+     *       {@code rm -rf /data/Mods/smapi/}，再从游戏目录复制。写进 {@code /data/Mods}
+     *       的模组会在下次启动时被清掉——因此模组必须落到 {@code /data/Stardew/Mods}。</li>
+     * </ul>
+     *
+     * <p>其余：{@code GAME_PORT} 与 {@code QUERY_PORT} 用 udp；API 端口<b>不映射到宿主机</b>，
+     * 插件后端经容器网络访问（ADR-0009）。
      */
     static String composeTemplate() {
         return """
@@ -79,8 +103,8 @@ public final class StardewDeployConfig {
                       - "${QUERY_PORT}:27015/udp"
                       - "${VNC_PORT}:5800"
                     volumes:
-                      - sdv-game-data:/data/game
-                      - sdv-mods:/data/Mods
+                      - sdv-game-data:/data/Stardew
+                      - sdv-mods:/data/Stardew/Mods
                       - sdv-saves:/config/xdg/config/StardewValley
                       - ./diagnostics:/data/diagnostics
                     environment:

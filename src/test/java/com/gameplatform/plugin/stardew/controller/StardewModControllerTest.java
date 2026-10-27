@@ -21,7 +21,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StardewModControllerTest {
 
     private static final long INSTANCE_ID = 7L;
-    private static final String MODS = "Mods";
+    // 与生产代码保持一致：模组在 /data/Stardew/Mods（相对 /data）
+    private static final String MODS = "Stardew/Mods";
 
     private FakeInstanceFileService fileService;
     private MockMvc mockMvc;
@@ -87,3 +88,4 @@ class StardewModControllerTest {
                 .andExpect(status().isNoContent());
     }
 }
+

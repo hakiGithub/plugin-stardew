@@ -24,3 +24,22 @@
 ## 未决
 
 - 游戏图标 `icon` 从哪来（插件能否声明，还是必须平台 `games/stardew.yml` 提供）——待查。
+
+## 修订（2026-10）：目录约定以实测镜像为准
+
+用 `sdvd/server:latest` 实际跑 `docker run --entrypoint cat /startapp.sh` 核对后，发现此前按**源码快照**推断的目录结构与**实际镜像**不一致，已修正：
+
+| 项 | 原（源码快照） | 实测镜像 | 说明 |
+|---|---|---|---|
+| `GAME_DEST_DIR` | `/data/game` | **`/data/Stardew`** | 游戏与 SMAPI 装在这里 |
+| SMAPI 模组目录 | `/data/Mods` | **`/data/Stardew/Mods`** | 启动命令未传 `--mods-path`，用默认寻址 |
+| `/data/Mods` 的性质 | 当作模组目录 | **启动时清空重建的暂存区** | `init_mods()` 先 `rm -rf /data/Mods/smapi/` 再从游戏目录复制 |
+
+**影响**：若把模组卷挂到 `/data/Mods`，用户装的模组会在下次启动时被 `init_mods()` 清掉。现在 `sdv-mods` 卷挂在 `/data/Stardew/Mods`，`sdv-game-data` 挂在 `/data/Stardew`。
+
+同时确认了两件与设计直接相关的事：
+
+- **命令注入确实走 FIFO**：`/startapp.sh` 用 `mkfifo /tmp/smapi-input` + `script -q -f -c "tail -f FIFO | SMAPI"`。这与本研究结论一致，不是 tmux。控制台功能（票 09）据此实现。
+- **`smapi-config.json` 里 `ListenForConsoleInput: true`**，控制台输入通道确实开启。
+
+教训：**源码快照不等于发行镜像**。涉及路径、启动方式、文件布局的决策，必须在真实镜像上核实，不能只读源码。
