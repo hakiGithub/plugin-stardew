@@ -81,16 +81,55 @@ npm run dev                # 开发模式，proxy 转发 /api 到后端 8080
 
 前端产物必须先构建再 `mvn package`，才会被打进 JAR。
 
-## 桥接 mod（票 06 起）
+## 桥接 mod
+
+**构建顺序：先 mod，后 Maven。** 因为 mod 产物是插件 JAR 的资源。
 
 ```bash
 dotnet publish bridge -c Release
 # 将产物 dll + manifest.json 拷入 src/main/resources/mods/stardew-platform-bridge/
 ```
 
-**构建顺序：先 mod，后 Maven。** 因为 mod 产物是插件 JAR 的资源。
-
 只提交 dll 与 manifest.json，**不提交 `.pdb`** 与 `bin/`、`obj/`。
+
+### ⚠️ 完整构建需要星露谷游戏本体
+
+`bridge/stardew-platform-bridge.csproj` 里有 6 个 `<Reference>` 指向 `$(GamePath)\*.dll`：
+
+```
+Stardew Valley.dll  StardewModdingAPI.dll  0Harmony.dll
+xTile.dll  MonoGame.Framework.dll  StardewValley.GameData.dll
+```
+
+**没有游戏本体时 `dotnet build` 会直接失败**，报 `The mod build package can't find your game folder`。这些 DLL 不在 NuGet 上分发（版权原因），只能从已安装的正版游戏目录取得。
+
+在装有游戏的机器上，把游戏目录传给 MSBuild 即可：
+
+```bash
+dotnet build bridge -p:GamePath="/path/to/Stardew Valley"
+```
+
+### 无游戏本体时的编译验证（桩编译）
+
+本仓库提供一个桩编译脚本，用于在没有游戏本体的机器上验证 **C# 代码本身的正确性**：
+
+```bash
+# 需要 docker；脚本自带持久化 NuGet 缓存卷
+bash scripts/verify-bridge-compile.sh
+```
+
+它做三件事：① 编译一份桩程序集（`bridge/.stub-build/StubAssemblies.cs`）；② 把桩 DLL 铺成游戏目录的形状；③ 用它当 `GamePath` 编译 bridge。
+
+**能证明**：C# 语法完整、命名空间正确、类型引用形式自洽、csproj 合法、NuGet 依赖可还原。
+**不能证明**：真实游戏/SMAPI 的 API 签名确实存在。
+
+> 桩是照着 bridge 代码里的**用法**反向写的。桩能编译通过只说明「代码内部自洽」，不说明「它和真实 API 对得上」。**6 处反射调用（`SaveGame.getSaveEnumerator()`、`Event.answerDialogueQuestion()`、`Event.festivalHost`、`Event.procession`、`Multiplayer.getUserName()`、`Game1.multiplayer`）仍必须在装有星露谷的机器上验证**，清单见 `bridge/README.md` 第 5 节。
+
+当前状态：桩编译**已通过**（0 error，4 warning），真实 API 校验**未做**。
+
+### 桩编译踩过的坑（供后续维护）
+
+国内网络直连 `api.nuget.org` 会超时。脚本为此使用命名卷 `stardew-bridge-nuget-cache` 持久化包缓存——命中后 restore 只需约 2 秒，**不要**改成容器内临时目录，否则每次都要重新联网。
 
 ## 部署
 

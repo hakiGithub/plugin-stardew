@@ -2,14 +2,15 @@
 
   <!--
     stardew-platform-bridge
-    =======================
+    (XML 注释里不能出现连续两个连字符，所以这里的分隔线用等号)
+
     An INDEPENDENT SMAPI mod that runs alongside JunimoServer (UniqueID JunimoHost.Server).
     It does NOT reference JunimoServer.dll and does NOT fork/patch the upstream mod; every
     game mutation is done through the Stardew Valley engine API — the same calls the upstream
     mod makes inside its own commands. See GameActions.cs for where each call came from.
 
     Dependency strategy — WHY ModBuildConfig AND WHY EXPLICIT REFERENCES:
-    ----------------------------------------------------------------
+    ====================================================================
     We use Pathoschild.Stardew.ModBuildConfig (same package + version JunimoServer pins) to
     obtain GamePath resolution, the SMAPI reference and the deploy-to-Mods target. On top of
     that we add EXPLICIT <Reference> entries for the four game assemblies this mod calls into
