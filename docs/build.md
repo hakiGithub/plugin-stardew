@@ -14,11 +14,10 @@
 插件以独立仓库形态构建（无平台父 pom），因此**必须先**把平台的 `api` 与 `plugin` 两个模块装进本地 Maven 仓库，否则 `provided` 依赖解析不到。
 
 ```bash
-cd <平台仓库>/backend
-mvn -pl api,plugin install -DskipTests
+mvn -f <平台仓库>/backend/sdk/pom.xml install -DskipTests
 ```
 
-安装后本地仓库（本机为 `D:\dev\maven_repo`）应出现 `com/gameplatform/game-platform-api` 与 `game-platform-plugin`。
+安装后本地仓库（本机为 `D:\dev\maven_repo`）应出现 `io/github/hakigithub/gpm-api` 与 `io/github/hakigithub/gpm-plugin`。
 
 > 平台升级后需重跑此命令，再 `mvn clean package` 本插件，否则会用到旧的 API 面。
 
@@ -65,7 +64,7 @@ unzip -p target/plugin-stardew-1.0.0.jar META-INF/extensions.idx
 
 - `ExtensionModel.Strategy` 是**同包顶层枚举** `com.gameplatform.plugin.extension.Strategy`，不是注解的嵌套成员。写成 `@ExtensionModel(strategy = ExtensionModel.Strategy.X)` 会编译失败。
 - `ExtensionClient` 的完整方法集：`create` / `update` / `delete` / `updateStatus` / `get` / `deleteById` / `updateStatusById` / `getById` / `list(Class, ListOptions)` / `listAll` / `count(Class, ListOptions)` / `getManagedTables`。
-- **SDK 要用 `1.0.0-SNAPSHOT`**，不要用 `1.0.0`。已发布的 `1.0.0` 缺 `InstanceInfoProvider`（ADR-0017）等较新的扩展点，用它编译会失败。
+- **SDK 版本为 `1.0.0`**。旧发布的同名 `1.0.0` 缺 `InstanceInfoProvider`（ADR-0017）等较新的扩展点；若本地缓存过旧版，先按上面的命令重装主仓库 SDK，避免旧包遮蔽导致编译失败。
 - `ScheduleService.list()` 返回 `PageResult<ScheduleVO>` 而不是 `List`；`ScheduleUpdateRequest` 只有 setter，没有 builder。
 - `InstanceFileService.listFiles()` 返回的是 `FileAccessService.FileInfo`（嵌套类型），不是 `InstanceFileService.FileInfo`。
 - 子容器的 `@ControllerAdvice` 对宿主 DispatcherServlet **不可见**。异常映射必须由控制器自己提供（本项目用 `StardewControllerSupport` 基类）。

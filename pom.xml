@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.gameplatform.plugin</groupId>
+    <groupId>io.github.hakigithub</groupId>
     <artifactId>plugin-stardew</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
@@ -16,7 +16,7 @@
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <gameplatform.version>1.0.0-SNAPSHOT</gameplatform.version>
+        <gameplatform.version>1.0.0</gameplatform.version>
         <spring-boot.version>3.2.0</spring-boot.version>
         <lombok.version>1.18.30</lombok.version>
     </properties>
@@ -24,14 +24,14 @@
     <dependencies>
         <!-- 平台插件扩展点 SDK（provided：运行时由宿主提供） -->
         <dependency>
-            <groupId>com.gameplatform</groupId>
-            <artifactId>game-platform-plugin</artifactId>
+            <groupId>io.github.hakigithub</groupId>
+            <artifactId>gpm-plugin</artifactId>
             <version>${gameplatform.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <groupId>com.gameplatform</groupId>
-            <artifactId>game-platform-api</artifactId>
+            <groupId>io.github.hakigithub</groupId>
+            <artifactId>gpm-api</artifactId>
             <version>${gameplatform.version}</version>
             <scope>provided</scope>
         </dependency>
