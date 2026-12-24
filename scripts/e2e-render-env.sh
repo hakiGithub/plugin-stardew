@@ -19,8 +19,15 @@ set -euo pipefail
 # shellcheck source=lib/e2e-common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/e2e-common.sh"
 
+# 两个镜像仓库的标签集**不相同**（2026-12-24 实测 Docker Hub v2 API）：
+#   sdvd/server        -> 有 latest、preview、1.5.0-preview.N …
+#   sdvd/steam-service -> 没有 latest，只有 preview、X.Y.Z-preview.N …
+# 用 latest 会让侧车拉不到镜像（manifest unknown）。
+# 另外 latest 与 preview 是两条发布线（实测构建时间相差 8 个月），
+# 所以默认钉到两仓库交集里的最高具体版本，而不是任何浮动指针。
 E2E_SERVER_IMAGE="sdvd/server"
-E2E_SERVER_IMAGE_VERSION="latest"
+E2E_STEAM_IMAGE="sdvd/steam-service"
+E2E_SERVER_IMAGE_VERSION="1.5.0-preview.140"
 E2E_VALIDATE_OK_GAME_PORT=24642
 E2E_VALIDATE_OK_QUERY_PORT=27015
 E2E_VALIDATE_OK_API_PORT=8080
@@ -252,12 +259,32 @@ yaml_escape() {
 # 写进文件前再兜一次：去掉可能混进来的 CR/LF。
 _clean() { printf '%s' "$1" | tr -d '\r\n'; }
 
-# 一个镜像标签同时决定两个镜像的版本（上游 compose 就是这么用的）。
+# 一个镜像标签同时决定两个镜像的版本 —— 与上游 compose 一致，也与插件部署模板一致。
+# 但**上游两个仓库的标签集不同**，所以这里必须校验这个标签在两个仓库都有，
+# 并且是同一版本：
+#   · sdvd/steam-service 没有 latest 标签 → 用 latest 会让侧车 manifest unknown；
+#   · latest 与 preview 是两条发布线（实测构建时间相差 8 个月）→ 混用必然不兼容。
 if [ "$SERVER_IMAGE_TAG" = "latest" ]; then
-    log_warn "镜像版本是 latest（默认值）。ADR-0003 要求部署时钉死具体版本；E2E 可以用 latest，但换版本会改变存档兼容性。"
+    die_config "镜像版本 latest 对 steam-service 不可用（该仓库没有 latest 标签）。" \
+        "把 .env.e2e 的 E2E_SERVER_IMAGE_TAG 改为两仓库共有的版本标签，如 1.5.0-preview.140。" \
+        "详见 docs/compatibility.md。"
 fi
 
+case "$SERVER_IMAGE_TAG" in
+    *-preview.*|*-preview)
+        # 具体版本号，理想情况
+        ;;
+    preview)
+        log_warn "镜像版本是字面量 preview：两侧未必是同一版本，仅适合临时跑通。"
+        log_warn "正式演练请钉到 X.Y.Z-preview.N；详见 docs/compatibility.md。"
+        ;;
+    *)
+        log_warn "镜像版本 ${SERVER_IMAGE_TAG} 不是已知的两仓库共有形式，请确认两侧都拉得到。"
+        ;;
+esac
+
 SERVER_IMAGE="${E2E_SERVER_IMAGE}:${SERVER_IMAGE_TAG}"
+STEAM_IMAGE="${E2E_STEAM_IMAGE}:${SERVER_IMAGE_TAG}"
 
 ensure_run_dir
 if ! mkdir -p "${E2E_RUN_DIR}/settings" "${E2E_RUN_DIR}/diagnostics"; then
@@ -271,6 +298,7 @@ render() {
     local -a pairs=(
         "PLACEHOLDER_PROJECT=$(_clean "$PROJECT")"
         "PLACEHOLDER_SERVER_IMAGE=$(_clean "$SERVER_IMAGE")"
+        "PLACEHOLDER_STEAM_IMAGE=$(_clean "$STEAM_IMAGE")"
         "PLACEHOLDER_STEAM_AUTH_PORT=$(_clean "$STEAM_AUTH_PORT")"
         "PLACEHOLDER_API_PORT=$(_clean "$API_PORT")"
         "PLACEHOLDER_VNC_PORT=$(_clean "$VNC_PORT")"

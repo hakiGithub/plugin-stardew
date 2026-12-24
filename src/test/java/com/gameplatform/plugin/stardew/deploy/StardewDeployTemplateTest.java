@@ -37,6 +37,30 @@ class StardewDeployTemplateTest {
     }
 
     @Test
+    @DisplayName("默认镜像版本不能是 latest —— steam-service 没有 latest 标签")
+    void defaultImageVersionMustExistInBothRepositories() {
+        // 部署模板给 sdvd/server 与 sdvd/steam-service 用同一个 IMAGE_VERSION，
+        // 但两个仓库的标签集不同（2026-12-24 实测 Docker Hub v2 API）：
+        //   sdvd/server        -> 有 latest、preview、1.5.0-preview.N …
+        //   sdvd/steam-service -> 没有 latest，只有 preview、X.Y.Z-preview.N …
+        // 因此 latest 会让 steam-auth 侧车 manifest unknown，实例起不来。
+        assertThat(StardewDeployConfig.DEFAULT_IMAGE_VERSION)
+                .as("steam-service 不存在 latest 标签；用它会让侧车拉取失败")
+                .isNotEqualTo("latest");
+
+        // 也不能用字面量 "preview"：它虽然两边都有，但不保证是同一版本
+        // （server:latest 与 steam-service:preview 实测构建时间相差 8 个月）。
+        assertThat(StardewDeployConfig.DEFAULT_IMAGE_VERSION)
+                .as("preview 是浮动指针，两侧未必同一版本")
+                .isNotEqualTo("preview");
+
+        // 当前基线钉到两仓库交集里的最高具体版本号。
+        assertThat(StardewDeployConfig.DEFAULT_IMAGE_VERSION)
+                .as("必须钉到 X.Y.Z-preview.N 形式的具体版本")
+                .matches("\\d+\\.\\d+\\.\\d+(-preview\\.\\d+)?");
+    }
+
+    @Test
     @DisplayName("IMAGE_VERSION 变量可被用户覆盖（便于手动钉到上游发布号）")
     void imageVersionIsUserOverridable() {
         @SuppressWarnings("unchecked")

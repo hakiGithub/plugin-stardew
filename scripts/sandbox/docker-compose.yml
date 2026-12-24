@@ -23,7 +23,9 @@ services:
   # Steam 登录态侧车：下载游戏文件、保存会话、按需签发 Steam 票据。
   # 没有 Steam 账号时它仍然能起来（HTTP /health 可用），只是不下载游戏。
   steam-auth:
-    image: PLACEHOLDER_SERVER_IMAGE
+    # 注意：这是**另一个仓库**（sdvd/steam-service），不是 server 镜像。
+    # 两个仓库的标签集不同，渲染时必须各自取自己的标签（见 e2e-render-env.sh）。
+    image: PLACEHOLDER_STEAM_IMAGE
     container_name: PLACEHOLDER_PROJECT-steam-auth
     stdin_open: true
     tty: true
@@ -41,8 +43,13 @@ services:
       - STEAM_REFRESH_TOKEN=PLACEHOLDER_STEAM_REFRESH_TOKEN
       - VALIDATE_ON_BOOT=true
     healthcheck:
-      # 官方 healthcheck 子命令：只探本进程 HTTP 是否活着，不触发登录。
-      test: ["CMD", "dotnet", "SteamService.dll", "healthcheck"]
+      # 用 HTTP 探活，不触发登录。
+      # ⚠️ 不要照抄旧写法 ["CMD","dotnet","SteamService.dll","healthcheck"]：
+      #   实测该镜像的子命令只有 setup/login/download/ticket/export-token/renew/serve，
+      #   没有 healthcheck，那样写会让容器永远 unhealthy。
+      # 端口在容器内固定为 3001（上游 compose 的 expose/healthcheck 也写死容器内端口），
+      # 这里写死是为了避免 shell 展开与 compose 变量插值打架。
+      test: ["CMD-SHELL", "curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       start_period: 30s

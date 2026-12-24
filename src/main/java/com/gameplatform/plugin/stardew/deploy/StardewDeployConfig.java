@@ -30,16 +30,27 @@ public final class StardewDeployConfig {
     /**
      * 默认镜像标签。
      *
-     * <p>ADR-0003 原本要求钉死具体标签，但**上游并不按游戏版本号打标签**：
-     * {@code sdvd/server} 的标签是上游自己的发布版本（如 {@code 1.0.0}、
-     * {@code 1.1.0-preview.3}）或 {@code latest}/{@code preview}。
-     * 此前这里写的 {@code "1.6.15"} 是游戏版本号，该标签不存在，拉取必然失败。
+     * <p><b>必须是两个镜像共有的标签。</b>部署模板对
+     * {@value #IMAGE_REPO} 与 {@value #STEAM_IMAGE_REPO} 使用同一个
+     * {@code IMAGE_VERSION}，而两个仓库的标签集**并不相同**（2026-12-24 实测
+     * Docker Hub v2 API）：
+     * <ul>
+     *   <li>{@code sdvd/server}：115 个标签，含 {@code latest}；</li>
+     *   <li>{@code sdvd/steam-service}：142 个标签，<b>没有 {@code latest}</b>。</li>
+     * </ul>
      *
-     * <p>因此默认取 {@code latest}，并把「存档可能被意外升级」的风险显式记录在
-     * {@code docs/compatibility.md}，由插件侧的定时备份（票 10）兜底。
-     * 待确认上游存在稳定版本标签后，再改回钉死策略。
+     * <p>因此此前默认的 {@code "latest"} 会让 steam-auth 侧车拉取失败
+     * （{@code manifest unknown}），实例**根本起不来**。
+     *
+     * <p>而且 {@code latest} 与 {@code preview} 还是两条不同的发布线
+     * （实测镜像构建时间相差 8 个月），即使两者都能拉到也会不兼容。
+     * 因此默认值钉到两仓库共有的具体版本标签 {@code 1.5.0-preview.140}
+     * —— 这是当前两仓库交集里的最高版本，符合 ADR-0003「钉死不浮动」的原意。
+     *
+     * <p>升级时请选 {@code X.Y.Z-preview.N} 这类<b>两边都存在</b>的标签；
+     * 核对方法见 {@code docs/compatibility.md}。
      */
-    public static final String DEFAULT_IMAGE_VERSION = "latest";
+    public static final String DEFAULT_IMAGE_VERSION = "1.5.0-preview.140";
 
     public static final String DEFAULT_GAME_PORT = "24642";
     public static final String DEFAULT_QUERY_PORT = "27015";
