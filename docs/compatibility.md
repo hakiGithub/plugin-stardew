@@ -17,10 +17,31 @@
 
 ### SMAPI 版本
 
-`sdvd/server:latest`（旧线）镜像里 `SMAPI_VERSION=4.1.10`。
-当前发布线（`1.5.0-preview.140`）的 SMAPI 版本以该镜像实际环境变量为准，
-启动后读一次并回填此处 —— **不要照抄 JunimoServer README 的徽章值**（那是项目的宣传值，
-不等于镜像实际值；本文件此前写「4.5.2」就是这么错的）。
+两条线的 SMAPI **完全不同**，这本身就是必须钉版本的理由：
+
+| 镜像 | SMAPI | 来源 | 构建日期 |
+|---|---|---|---|
+| `sdvd/server:latest` | **4.1.10** | 环境变量 `SMAPI_VERSION`，启动时联网下载 | 2026-01-07 |
+| `sdvd/server:1.5.0-preview.140` | **4.5.2** | 镜像自带 `/opt/smapi/BUILD_ID` = `4.5.2-ec5447482be0` | 2026-09-21 |
+
+> **结论：本项目按 `4.5.2` 对齐是对的**，但只有钉到当前发布线才成立。
+> 早期版本的 `compatibility.md` 写「4.5.2」时并没有验证过——它恰好对了，
+> 因为当时**没人真的跑过镜像**。现在的值是实测的。
+> `bridge/stardew-platform-bridge.csproj` 按 net6.0 + SMAPI 4.5.x 编译，与此一致。
+
+### 目录布局（实测，两代镜像不同）
+
+| 项 | `latest`（旧，2026-01-07） | `1.5.0-preview.140`（当前） |
+|---|---|---|
+| 游戏目录 `GAME_DEST_DIR` | `/data/Stardew` | **`/data/game`** |
+| 用户模组目录 | `/data/Stardew/Mods` | **`/data/game/Mods`** |
+| 模组暂存区（每次启动清空重建） | `/data/Mods` | `/data/Mods`（未变） |
+| 游戏下载方 | `server` 自己用 steamcmd 下载 | **`steam-auth` 下载，server 等标记文件** |
+| 下载完成标记 | 无 | `/data/game/.download-manifest-413150` |
+
+插件代码按**当前发布线**写死：`StardewModService.MODS_DIR = "game/Mods"`
+（相对 `workingDir=/data`），部署模板的卷也挂 `/data/game`。
+**换回旧镜像会让模组页与存档路径全部失效。**
 
 > ⚠️ 上一版本表写「游戏 1.6.15 / SMAPI 4.5.2」是**错的** —— 那是照抄 JunimoServer README
 > 徽章的推断值，不是本镜像的实际值。实测环境变量为 `SMAPI_VERSION=4.1.10`。

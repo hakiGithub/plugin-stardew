@@ -17,8 +17,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StardewModServiceTest {
 
     private static final long INSTANCE_ID = 7L;
-    // 与生产代码保持一致：模组在 /data/Stardew/Mods（相对 /data）
-    private static final String MODS = "Stardew/Mods";
+    // 直接引用生产常量，避免测试与实现各写一份路径而悄悄漂移
+    // （曾经两边都写 "Stardew/Mods"，镜像换代后两条都错，测试却全绿）。
+    private static final String MODS = StardewModService.MODS_DIR;
 
     private FakeInstanceFileService fileService;
     private StardewModService service;
@@ -28,6 +29,22 @@ class StardewModServiceTest {
         fileService = new FakeInstanceFileService();
         service = new StardewModService(fileService);
         fileService.addDirectory(MODS);
+    }
+
+    @Test
+    @DisplayName("模组目录必须是 game/Mods —— 镜像实测 GAME_DEST_DIR=/data/game")
+    void modsDirectoryMatchesRealImageLayout() {
+        // 实测 sdvd/server:1.5.0-preview.140 的 /startapp.sh：
+        //   GAME_DEST_DIR="/data/game"   → 游戏与 SMAPI 在这里
+        //   MODS_DEST_DIR="/data/Mods"   → 每次启动 rm -rf 重建的暂存区，不能放用户模组
+        // 旧镜像（latest）是 /data/Stardew/Mods，那条线已停用。
+        assertThat(StardewModService.MODS_DIR)
+                .as("工作目录是 /data，模组在其下的 game/Mods")
+                .isEqualTo("game/Mods");
+        assertThat(StardewModService.MODS_DIR)
+                .as("/data/Mods 是每次启动被清空重建的暂存区，绝不能作为模组目录")
+                .isNotEqualTo("Mods")
+                .isNotEqualTo("Stardew/Mods");
     }
 
     private void addMod(String folder, String manifestJson) {
@@ -181,4 +198,3 @@ class StardewModServiceTest {
         assertThat(service.readModConfig(INSTANCE_ID, "Automate")).contains("true");
     }
 }
-

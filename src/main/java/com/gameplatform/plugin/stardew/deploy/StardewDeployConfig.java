@@ -63,15 +63,15 @@ public final class StardewDeployConfig {
     /**
      * 构建整节配置。返回的是可直接交给 {@code DeployConfigDeclaration} 的 Map。
      *
-     * <p>{@code workingDir} 取 <b>{@code /data}</b>。实测镜像（{@code sdvd/server:latest}）
-     * 的目录结构是：
+     * <p>{@code workingDir} 取 <b>{@code /data}</b>。实测镜像
+     * （{@code sdvd/server:1.5.0-preview.140}，见 {@link #DEFAULT_IMAGE_VERSION}）的目录结构是：
      * <pre>
-     * /data/Stardew       游戏 + SMAPI（GAME_DEST_DIR）
-     * /data/Stardew/Mods  SMAPI 默认加载的模组目录
-     * /data/Mods          启动时由 init_mods() 清空重建的暂存区
+     * /data/game       游戏 + SMAPI（GAME_DEST_DIR），由 steam-auth 下载到此
+     * /data/game/Mods  SMAPI 加载的用户模组目录
+     * /data/Mods       启动时由 init_mods() rm -rf 后重建的暂存区
      * </pre>
      * 因此 {@code InstanceFileService} 的相对路径需以 {@code /data} 为根，
-     * 模组路径写作 {@code Stardew/Mods}。
+     * 模组路径写作 {@code game/Mods}。
      */
     public static Map<String, Object> build() {
         Map<String, Object> config = new LinkedHashMap<>();
@@ -85,17 +85,21 @@ public final class StardewDeployConfig {
     /**
      * compose 模板。
      *
-     * <p><b>目录约定以实测镜像为准，不是以源码快照为准。</b>（2026-10 用
-     * {@code sdvd/server:latest} 实际跑 {@code /startapp.sh} 核对过）：
+     * <p><b>目录约定以实测镜像为准，不是以源码快照为准。</b>（2026-12-24 用
+     * {@code sdvd/server:1.5.0-preview.140} 实际跑 {@code /startapp.sh} 核对过）：
      * <ul>
-     *   <li>{@code GAME_DEST_DIR=/data/Stardew} —— 游戏与 SMAPI 装在这里，
-     *       <b>不是</b>源码快照里的 {@code /data/game}；</li>
+     *   <li>{@code GAME_DEST_DIR=/data/game} —— 游戏与 SMAPI 装在这里，由 steam-auth 下载；</li>
      *   <li>SMAPI 的模组目录是它默认寻址的 {@code <游戏目录>/Mods}，即
-     *       {@code /data/Stardew/Mods}。启动脚本未传 {@code --mods-path}。</li>
+     *       {@code /data/game/Mods}。启动脚本未传 {@code --mods-path}。</li>
      *   <li>{@code /data/Mods} 是<b>暂存区</b>：{@code init_mods()} 每次启动先
-     *       {@code rm -rf /data/Mods/smapi/}，再从游戏目录复制。写进 {@code /data/Mods}
-     *       的模组会在下次启动时被清掉——因此模组必须落到 {@code /data/Stardew/Mods}。</li>
+     *       {@code rm -rf /data/Mods/smapi/}，再从 {@code $GAME_DEST_DIR/Mods/*} 复制。
+     *       写进 {@code /data/Mods} 的模组会在下次启动时被清掉——因此模组必须落到
+     *       {@code /data/game/Mods}。</li>
      * </ul>
+     *
+     * <p><b>旧镜像（{@code sdvd/server:latest}，2026-01-07 构建）用的是
+     * {@code /data/Stardew}</b>，但那条发布线与 {@code sdvd/steam-service} 不配套
+     * （侧车根本没有 {@code latest} 标签），已停用。见 {@code docs/compatibility.md}。
      *
      * <p>其余：{@code GAME_PORT} 与 {@code QUERY_PORT} 用 udp；API 端口<b>不映射到宿主机</b>，
      * 插件后端经容器网络访问（ADR-0009）。
@@ -114,13 +118,15 @@ public final class StardewDeployConfig {
                       - "${QUERY_PORT}:27015/udp"
                       - "${VNC_PORT}:5800"
                     volumes:
-                      - sdv-game-data:/data/Stardew
-                      - sdv-mods:/data/Stardew/Mods
+                      - sdv-game-data:/data/game
+                      - sdv-mods:/data/game/Mods
                       - sdv-saves:/config/xdg/config/StardewValley
                       - ./diagnostics:/data/diagnostics
                     environment:
                       - USER_ID=1000
                       - GROUP_ID=1000
+                      # server 通过这个地址问 steam-auth「游戏文件下好了吗 / 校验完了吗」
+                      - STEAM_AUTH_URL=http://steam-auth:3001
                       - API_ENABLED=true
                       - API_PORT=8080
                       - API_KEY=${API_KEY}
@@ -142,6 +148,9 @@ public final class StardewDeployConfig {
                       - "3001"
                     volumes:
                       - sdv-steam-session:/data/steam-session
+                      # 新版镜像里**游戏文件由 steam-auth 下载**，必须与 server 共享这个卷，
+                      # 否则 server 会永远等不到 .download-manifest-413150 标记。
+                      - sdv-game-data:/data/game
 
                 volumes:
                   sdv-game-data:

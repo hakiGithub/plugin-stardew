@@ -39,7 +39,7 @@ e2e-status.sh —— 星露谷 E2E 沙箱三层健康检查
   0  三层全过（GREEN）
   3  LOADED_NO_WORLD（容器/API 正常，世界未加载）
   4  STARTING（容器在，API 还没就绪）
-  5  DOWN（容器不在跑）
+  5  DOWN（①层没过：容器不在跑，或容器在跑但 health=unhealthy）
 EOF
     print_safety_note
 }
@@ -61,6 +61,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+# -q / --json 的调用方只要结果（一个词或一份 JSON），不要前置检查的成功噪声。
+if [ "$QUIET" -eq 1 ] || [ "$JSON_OUT" -eq 1 ]; then
+    E2E_QUIET_OK=1
+fi
 require_prereqs
 require_repo_root
 require_env_file
@@ -110,6 +114,14 @@ SERVER_HEALTH="$(container_health "$SERVER_NAME")"
 STEAM_STATE="$(container_state "$STEAM_NAME")"
 STEAM_HEALTH="$(container_health "$STEAM_NAME")"
 
+# 容器是否真的不存在（区别于「存在但不健康」）。
+# 这个判定被 ②/③ 层文案、结论标签、下一步建议三处用到，必须在这里就定下来——
+# 放在输出段定义会让 -q / --json 这两条提前退出的路径拿到未定义变量（set -u 会直接报错）。
+CONTAINERS_MISSING=0
+if [ "$SERVER_STATE" = "missing" ] || [ "$STEAM_STATE" = "missing" ]; then
+    CONTAINERS_MISSING=1
+fi
+
 L1_OK=0
 if [ "$SERVER_STATE" = "running" ] && [ "$STEAM_STATE" = "running" ] &&
     [ "$SERVER_HEALTH" != "unhealthy" ] && [ "$STEAM_HEALTH" != "unhealthy" ]; then
@@ -138,7 +150,13 @@ if [ "$L1_OK" -eq 1 ]; then
         HEALTH_DETAIL="${API_CURL_ERR:-连接失败}"
     fi
 else
-    HEALTH_DETAIL="容器未运行，跳过"
+    # 区分「容器真的不在」与「容器在但不健康」——这两者下一步动作完全不同：
+    #   不在 → 拉起；unhealthy → 看日志找原因（例如 --skip-download 下 server 在等游戏文件）。
+    if [ "$SERVER_STATE" = "missing" ] || [ "$STEAM_STATE" = "missing" ]; then
+        HEALTH_DETAIL="容器不存在，跳过"
+    else
+        HEALTH_DETAIL="容器在跑但未通过 ① 层（server=${SERVER_STATE}/${SERVER_HEALTH}, steam-auth=${STEAM_STATE}/${STEAM_HEALTH}），跳过"
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -192,7 +210,11 @@ if [ "$L1_OK" -eq 1 ]; then
         STATUS_DETAIL="${API_CURL_ERR:-连接失败}"
     fi
 else
-    STATUS_DETAIL="容器未运行，跳过"
+    if [ "$SERVER_STATE" = "missing" ] || [ "$STEAM_STATE" = "missing" ]; then
+        STATUS_DETAIL="容器不存在，跳过"
+    else
+        STATUS_DETAIL="容器在跑但未通过 ① 层，跳过（phase responder 可能是 downloading）"
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -219,7 +241,15 @@ verdict_label() {
         GREEN) printf '%s' "${C_GREEN}GREEN · 世界已加载${C_RESET}" ;;
         LOADED_NO_WORLD) printf '%s' "${C_YELLOW}LOADED_NO_WORLD · 容器与 API 正常，但世界未加载（近似「假绿」）${C_RESET}" ;;
         STARTING) printf '%s' "${C_YELLOW}STARTING · 容器在跑，API 还没就绪${C_RESET}" ;;
-        DOWN) printf '%s' "${C_RED}DOWN · 容器不在跑${C_RESET}" ;;
+        DOWN)
+            # 「容器不在跑」只适用于容器真的缺失；容器在跑但不健康是另一种情况，
+            # 说成「不在跑」会把人引向 e2e-up.sh 去重建一个本来就在跑的沙箱。
+            if [ "$CONTAINERS_MISSING" -eq 1 ]; then
+                printf '%s' "${C_RED}DOWN · 容器不在跑${C_RESET}"
+            else
+                printf '%s' "${C_RED}DOWN · 容器在跑但未通过健康判定${C_RESET}"
+            fi
+            ;;
         *) printf '%s' "$1" ;;
     esac
 }
@@ -315,8 +345,12 @@ echo >&2
 
 # 鉴权探测：没有 Docker 时的「相位联调」场景（例如配合 e2e-fake-api.sh），
 # 容器层会判定 DOWN；此时若 REST 可用，额外给一行提示，避免误读为脚本坏了。
+#
+# 只有在**容器确实不存在**时才给这条提示。容器在跑但 unhealthy 时 API 当然有响应，
+# 那是预期情况，把它说成「端口指向了别的服务」会把人引到完全错误的方向。
+# （CONTAINERS_MISSING 已在容器状态探测处定义，见上。）
 REACHED_API=0
-if [ "$L1_OK" -ne 1 ] && api_probe /health; then
+if [ "$CONTAINERS_MISSING" -eq 1 ] && [ "$L1_OK" -ne 1 ] && api_probe /health; then
     REACHED_API=1
 fi
 
@@ -364,9 +398,17 @@ printf '  结论：%s\n' "$(verdict_label "$VERDICT")" >&2
 # 针对结论给下一步
 case "$VERDICT" in
     DOWN)
-        hint "容器不在跑。下一步：" \
-            "scripts/e2e-up.sh               拉起（存档会保留）" \
-            "docker ps -a --filter name=^${E2E_PROJECT}-   看是否有残留容器"
+        if [ "$CONTAINERS_MISSING" -eq 1 ]; then
+            hint "容器不在跑。下一步：" \
+                "scripts/e2e-up.sh               拉起（存档会保留）" \
+                "docker ps -a --filter name=^${E2E_PROJECT}-   看是否有残留容器"
+        else
+            # 容器在跑，只是没通过 ① 层（多半是 health=unhealthy）。别让人去查「容器不存在」。
+            hint "容器在跑，但没通过 ① 层健康判定（server=${SERVER_STATE}/${SERVER_HEALTH}, steam-auth=${STEAM_STATE}/${STEAM_HEALTH}）。下一步：" \
+                "· server 显示 unhealthy 且日志有 'Still waiting for game files'：正常——没有 Steam 账号时它就该一直等（--skip-download 模式）" \
+                "· 要看到世界加载，需要填专用 Steam 账号：.env.e2e 的 E2E_STEAM_USERNAME / E2E_STEAM_PASSWORD" \
+                "· 看日志定位：docker logs --tail 80 ${SERVER_NAME}"
+        fi
         ;;
     STARTING)
         hint "容器在跑但 API 没就绪。可能原因：" \

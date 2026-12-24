@@ -22,7 +22,9 @@ class StardewModControllerTest {
 
     private static final long INSTANCE_ID = 7L;
     // 与生产代码保持一致：模组在 /data/Stardew/Mods（相对 /data）
-    private static final String MODS = "Stardew/Mods";
+    // 引用生产常量：路径改过一次（Stardew/Mods -> game/Mods），
+    // 若测试各写一份，改漏一处就会得到「测试全绿、线上全错」。
+    private static final String MODS = com.gameplatform.plugin.stardew.mods.StardewModService.MODS_DIR;
 
     private FakeInstanceFileService fileService;
     private MockMvc mockMvc;
@@ -88,4 +90,3 @@ class StardewModControllerTest {
                 .andExpect(status().isNoContent());
     }
 }
-

@@ -27,15 +27,19 @@ public class StardewModService {
     /**
      * 相对实例工作目录（{@code /data}）的模组目录。
      *
-     * <p><b>实测确认</b>（{@code sdvd/server:latest} 的 {@code /startapp.sh}）：
-     * 游戏装在 {@code /data/Stardew}，SMAPI 启动时没有传 {@code --mods-path}，
-     * 因此加载的是它默认的 {@code /data/Stardew/Mods}。
+     * <p><b>实测确认</b>（{@code sdvd/server:1.5.0-preview.140} 的 {@code /startapp.sh}）：
+     * {@code GAME_DEST_DIR="/data/game"}，游戏与 SMAPI 装在这里，用户模组是
+     * {@code /data/game/Mods}。
      *
-     * <p>不要改用 {@code Mods}（即 {@code /data/Mods}）——那是启动脚本的暂存区，
-     * {@code init_mods()} 每次启动都会 {@code rm -rf /data/Mods/smapi/} 再重建，
-     * 用户装的模组会凭空消失。
+     * <p>⚠️ <b>不要改用 {@code Mods}（即 {@code /data/Mods}）</b>——那是启动脚本的暂存区：
+     * {@code init_mods()} 每次启动都会 {@code rm -rf /data/Mods/smapi/} 再把
+     * {@code $GAME_DEST_DIR/Mods/*} 拷进去，用户直接放进去的东西会凭空消失。
+     *
+     * <p>⚠️ <b>旧镜像（{@code sdvd/server:latest}，2026-01-07 构建）用的是
+     * {@code /data/Stardew/Mods}</b>。那条发布线已停用（见 {@code docs/compatibility.md}），
+     * 因此这里固定为新路径；若将来要同时支持两代镜像，需在此处按镜像版本分支。
      */
-    static final String MODS_DIR = "Stardew/Mods";
+    public static final String MODS_DIR = "game/Mods";
 
     /** manifest 文件名。 */
     static final String MANIFEST_FILE = "manifest.json";

@@ -119,7 +119,10 @@ check_command() {
 require_prereqs() {
     local missing=0
 
-    log_dim "检查前置条件：bash / docker / docker compose V2 / curl / jq"
+    # 同上：E2E_QUIET_OK=1 的调用方只要结果，不要这行进度提示。
+    if [ "${E2E_QUIET_OK:-0}" != "1" ]; then
+        log_dim "检查前置条件：bash / docker / docker compose V2 / curl / jq"
+    fi
 
     if ! check_command docker \
         "安装 Docker Engine：https://docs.docker.com/engine/install/" \
@@ -167,7 +170,11 @@ require_prereqs() {
             "装齐上面的命令后重新执行本脚本即可。"
     fi
 
-    log_ok "前置条件齐全：docker $(docker --version | sed 's/^Docker version //; s/,.*//') / $(docker compose version --short 2>/dev/null || echo 'compose V2')"
+    # E2E_QUIET_OK=1 时成功不打印（供 -q / --json 这类「只输出一行/一份 JSON」的用法），
+    # 失败仍然照常报错——安静只针对成功路径。
+    if [ "${E2E_QUIET_OK:-0}" != "1" ]; then
+        log_ok "前置条件齐全：docker $(docker --version | sed 's/^Docker version //; s/,.*//') / $(docker compose version --short 2>/dev/null || echo 'compose V2')"
+    fi
 }
 
 # ---------------------------------------------------------------------------

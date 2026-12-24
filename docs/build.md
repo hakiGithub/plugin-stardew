@@ -268,12 +268,42 @@ scripts/e2e-status.sh --json   # 机器可读（CI / 其它脚本）
 scripts/e2e-up.sh --skip-download
 ```
 
+> ✅ **2026-12-25 实测确认（`1.5.0-preview.140`）**：`server` 确实会无限等待，
+> 日志反复打印 `Still waiting for game files at /data/game...`，容器状态是
+> `running / unhealthy`。这**不是故障**：`init_stardew()` 在等
+> `.download-manifest-413150` 这个下载完成标记，没有账号就永远等不到。
+>
+> ⚠️ **旧镜像（`sdvd/server:latest`，2026-01-07 构建）没有这个行为**：它的
+> `init_stardew()` 在没有凭据时直接 `Error: Steam credentials are required
+> for first-time setup` + `exit 1`，容器退出。也就是说「无账号能验证启动流程」
+> 只对**当前发布线**成立。若把镜像换回 `latest`，`--skip-download` 会立刻失败。
+
 它能验证：两个容器被正确创建/启动、healthcheck 生效、`steam-auth` 的 HTTP 侧车可用、
 `server` 正确等待它、端口映射与卷挂载与 UID/GID 正确、`.local-e2e/settings` 可写、
 断开重来不残留容器或卷。
 
 **它不能验证**：游戏文件下载、世界加载、`/status` 的农场名与时间字段、玩家联机。
 这些必须有专用 Steam 账号。脚本在这种情况下会明确报出 `phase=downloading`，而不是假装成功。
+
+### `--skip-download` 下的「四层」可观测结果（实测）
+
+跑通后你会看到这些**预期**现象，不要误判成故障：
+
+| 观测点 | 预期值 | 说明 |
+|---|---|---|
+| `server` 容器 health | `unhealthy` | 它的 healthcheck 探 `/health`，而 `/health` 此时是 503 |
+| `steam-auth` 容器 health | `healthy` | 无账号也能起 HTTP 服务 |
+| `GET /status`（带 key） | **200** `{"isOnline":false,"phase":"downloading"}` | 由镜像自带的 phase responder（bash+nc）应答 |
+| `GET /health`（带 key） | **503** | phase responder 的设计：mod 未接管前，除 `/status` 外一律 503 |
+| `e2e-status.sh` | `DOWN · 容器在跑但未通过健康判定`，退出码 5 | ① 层不过 |
+| `e2e-smoke.sh` | 4 项全红 | 正是它该做的事：如实报出世界没加载 |
+
+`/status` 的 key 在容器内是 `API_KEY` 环境变量（`.env.e2e` 留空时脚本会自动生成一个）：
+
+```bash
+docker exec stardew-e2e-server bash -c \
+  'curl -s -w "\nHTTP %{http_code}\n" -H "Authorization: Bearer ${API_KEY}" http://127.0.0.1:8080/status'
+```
 
 想单独验证 `e2e-status.sh` / `e2e-smoke.sh` 的判定逻辑（不碰 Docker、不碰网络）时，
 可以用假 API 回放各个相位：

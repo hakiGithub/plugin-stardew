@@ -139,18 +139,24 @@ class StardewDeployTemplateTest {
     @DisplayName("游戏目录挂到 /data/Stardew —— 实测镜像路径，不是源码快照里的 /data/game")
     void gameVolumeUsesMeasuredPath() {
         assertThat(template)
-                .as("实测 sdvd/server:latest 的 GAME_DEST_DIR 是 /data/Stardew")
-                .contains("sdv-game-data:/data/Stardew")
-                .doesNotContain("sdv-game-data:/data/game");
+                .as("实测 sdvd/server:1.5.0-preview.140 的 GAME_DEST_DIR 是 /data/game")
+                .contains("sdv-game-data:/data/game");
+        assertThat(template)
+                .as("旧镜像（latest）才是 /data/Stardew，那条线已停用")
+                .doesNotContain("sdv-game-data:/data/Stardew");
     }
 
     @Test
-    @DisplayName("模组卷挂在 SMAPI 默认加载目录 /data/Stardew/Mods")
+    @DisplayName("模组卷挂在 SMAPI 默认加载目录 /data/game/Mods")
     void modsVolumeUsesSmapiDefaultPath() {
         assertThat(template)
                 .as("SMAPI 未传 --mods-path，加载的是 <游戏目录>/Mods")
-                .contains("sdv-mods:/data/Stardew/Mods")
-                // /data/Mods 是 init_mods() 每次启动清空重建的暂存区，不能挂模组
+                .contains("sdv-mods:/data/game/Mods");
+        assertThat(template)
+                .as("旧镜像路径，已停用")
+                .doesNotContain("sdv-mods:/data/Stardew/Mods");
+        assertThat(template)
+                .as("/data/Mods 是 init_mods() 每次启动清空重建的暂存区，不能挂模组")
                 .doesNotContain("sdv-mods:/data/Mods\n");
     }
 
