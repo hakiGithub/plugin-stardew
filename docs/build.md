@@ -378,9 +378,12 @@ CI 里的状态门禁直接用退出码：`0` 全绿、`3` 世界未加载、`4`
 2. **`latest` 与 `preview` 是两条相隔 8 个月的发布线** —— 只修「没有 latest」还不够，
    必须两侧同版本。已在部署模板、`.env.e2e.example`、渲染脚本里统一钉到
    `1.5.0-preview.140`，并在渲染脚本里**硬拒绝** `latest`。
-3. **`steam-service` 的 healthcheck 不能抄旧的** —— 该镜像子命令只有
-   `setup/login/download/ticket/export-token/renew/serve`，**没有 `healthcheck`**。
-   改为 HTTP 探活 `http://127.0.0.1:3001/health`（实测 200）。
+3. **`steam-service` 的 healthcheck 不要自己写，用镜像自带的** —— 镜像内置
+   `dotnet SteamService.dll healthcheck`（`--help` 里**看不到**这个子命令，但它确实存在）。
+   而该镜像里**没有 curl / wget / nc / busybox**（只有 dotnet 与 bash），
+   所以任何 `curl -fsS .../health` 形式的探活都会让容器永远 unhealthy。
+   实测：用镜像自带 healthcheck，容器 6 秒转 healthy；改用 curl 则直接 exec 失败。
+   compose 里因此**不覆盖** healthcheck，只留注释说明。
 4. **沙箱 compose 的 steam-auth 用了 server 镜像** —— `PLACEHOLDER_SERVER_IMAGE`
    被两个服务共用，steam-auth 实际跑的是游戏服务端镜像。已拆成
    `PLACEHOLDER_STEAM_IMAGE`。

@@ -42,18 +42,13 @@ services:
       - STEAM_PASSWORD=PLACEHOLDER_STEAM_PASSWORD
       - STEAM_REFRESH_TOKEN=PLACEHOLDER_STEAM_REFRESH_TOKEN
       - VALIDATE_ON_BOOT=true
-    healthcheck:
-      # 用 HTTP 探活，不触发登录。
-      # ⚠️ 不要照抄旧写法 ["CMD","dotnet","SteamService.dll","healthcheck"]：
-      #   实测该镜像的子命令只有 setup/login/download/ticket/export-token/renew/serve，
-      #   没有 healthcheck，那样写会让容器永远 unhealthy。
-      # 端口在容器内固定为 3001（上游 compose 的 expose/healthcheck 也写死容器内端口），
-      # 这里写死是为了避免 shell 展开与 compose 变量插值打架。
-      test: ["CMD-SHELL", "curl -fsS --max-time 3 http://127.0.0.1:3001/health >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 5s
-      start_period: 30s
-      retries: 12
+    # 不覆盖 healthcheck：镜像自带
+    #   CMD-SHELL dotnet SteamService.dll healthcheck || exit 1
+    # （interval 30s / timeout 3s / start_period 10s / retries 3），实测能正常转成 healthy。
+    #
+    # ⚠️ 不要改成 curl/wget 探活：该镜像里**没有 curl、wget、nc、busybox**（只有 dotnet 与 bash），
+    #    写成 `curl -fsS http://127.0.0.1:3001/health` 会永远 unhealthy。
+    # ⚠️ 也不要在 compose 里改写成 HTTP 探测而不带工具——同理会失败。
     restart: PLACEHOLDER_RESTART_POLICY
 
   # 游戏服务端（Xvfb + VNC + HTTP API）。
