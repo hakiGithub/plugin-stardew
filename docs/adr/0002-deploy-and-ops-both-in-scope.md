@@ -43,3 +43,28 @@
 - **`smapi-config.json` 里 `ListenForConsoleInput: true`**，控制台输入通道确实开启。
 
 教训：**源码快照不等于发行镜像**。涉及路径、启动方式、文件布局的决策，必须在真实镜像上核实，不能只读源码。
+
+## 修订二（2026-12-24）：卷挂载点与游戏目录的关系，以实测为准
+
+再次用真实镜像核对（`docker run --entrypoint cat sdvd/server:latest /startapp.sh` +
+`ls -la /data`），把上一修订没讲清的一处补上：
+
+| 路径 | 性质 | 说明 |
+|---|---|---|
+| `/data/Stardew` | 镜像内的**普通目录** | `GAME_DEST_DIR`，游戏与 SMAPI 装在这里 |
+| `/data/game` | 镜像内**不存在**，由 compose 挂卷 | 上游 `docker-compose.yml` 把 `game-data` 挂在这里 |
+| `/data/Mods` | 镜像内的暂存区 | `init_mods()` 每次启动 `rm -rf /data/Mods/smapi/` 再重建 |
+| `/config/xdg/config/StardewValley` | 存档卷挂载点 | 上游把 `saves` 挂在这里 |
+
+**结论不变，且更明确**：需要持久化的游戏文件与模组，都在 `game-data` 卷所覆盖的范围内；
+模组源码目录用 `/data/Stardew/Mods`（插件 `StardewModService.MODS_DIR` 已按此实现）。
+**不要**把模组写进 `/data/Mods`——那是每次启动重建的派生目录。
+
+> ⚠️ **一处上游自身的不一致，记录备查**：`sdvd/server:latest`（2026-01-07 构建）的
+> `startapp.sh` 把游戏下载到 `/data/Stardew`，而同一份 `docker-compose.yml` 把
+> `game-data` 卷挂在 `/data/game`，镜像内 `/data/Stardew` 也不是指向 `/data/game` 的软链。
+> 也就是说，这份「旧 latest 镜像 + 当前 compose」的组合本身就存疑。
+> **版本配对问题远比路径问题严重**：`latest` 与 `preview` 是相隔 8 个月的两条发布线，
+> 两侧必须用同一版本的标签，见 `docs/compatibility.md`。
+> 沙箱脚本已默认钉到 `1.5.0-preview.140`（两仓库交集里的最高版本），
+> 新一代镜像的实际目录布局在跑通档 2 后需重新核对一次。

@@ -1225,7 +1225,9 @@ public sealed class GameActions
                             Id = farmer.UniqueMultiplayerID,
                             Name = farmer.Name ?? "",
                             IsOnline = true,
-                            IsHost = farmer.UniqueMultiplayerID == Game1.player.UniqueMultiplayerID,
+                            // Game1.player 在世界加载完成前可能为 null（快照按 tick 采集，
+                            // 与世界加载存在竞态），因此不能直接解引用。
+                            IsHost = farmer.UniqueMultiplayerID == Game1.player?.UniqueMultiplayerID,
                             Location = SafeLocationName(farmer),
                         }
                     );
@@ -1237,7 +1239,7 @@ public sealed class GameActions
                 CapturedUtc = DateTimeOffset.UtcNow,
                 WorldLoaded = worldLoaded,
                 SaveFolderName = SafeConstant(() => Constants.SaveFolderName),
-                FarmName = worldLoaded ? Safe(() => Game1.player.farmName?.Value ?? "", "") : "",
+                FarmName = worldLoaded ? Safe(() => Game1.player?.farmName?.Value ?? "", "") : "",
                 Season = SafeConstant(() => worldLoaded ? (Game1.currentSeason ?? "") : ""),
                 Day = worldLoaded ? Game1.dayOfMonth : 0,
                 Year = worldLoaded ? Game1.year : 0,

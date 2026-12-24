@@ -6,7 +6,7 @@
 
 **Blocked by:** None — can start immediately
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] 插件以单 JAR 形态被平台加载，状态为 STARTED
 - [x] manifest 接口返回正确清单，包含由 `getMenus()` 声明的五项菜单

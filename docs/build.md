@@ -110,21 +110,38 @@ dotnet build bridge -p:GamePath="/path/to/Stardew Valley"
 
 ### 无游戏本体时的编译验证（桩编译）
 
-本仓库提供一个桩编译脚本，用于在没有游戏本体的机器上验证 **C# 代码本身的正确性**：
+本仓库提供**两个**桩编译脚本，用于在没有游戏本体的机器上验证 **C# 代码本身的正确性**。
+两者做的事完全一样，只是执行环境不同：
 
 ```bash
-# 需要 docker；脚本自带持久化 NuGet 缓存卷
+# A. Docker 版：需要 docker，且需要能拉到 mcr.microsoft.com/dotnet/sdk:6.0
 bash scripts/verify-bridge-compile.sh
+
+# B. 宿主 dotnet 版（本机推荐）：只要有 .NET SDK 6.0+，不需要任何 Docker 镜像
+pwsh scripts/verify-bridge-compile-host.ps1
 ```
+
+> **为什么要有 B**：国内镜像加速源普遍不覆盖 `mcr.microsoft.com/*`，实测
+> `docker.1panel.live` 与 `docker.m.daocloud.io` 对 `mcr.microsoft.com/dotnet/sdk:6.0`
+> **全部拉不到**，A 在本机根本跑不起来。B 绕开这个依赖。
 
 它做三件事：① 编译一份桩程序集（`bridge/.stub-build/StubAssemblies.cs`）；② 把桩 DLL 铺成游戏目录的形状；③ 用它当 `GamePath` 编译 bridge。
 
 **能证明**：C# 语法完整、命名空间正确、类型引用形式自洽、csproj 合法、NuGet 依赖可还原。
 **不能证明**：真实游戏/SMAPI 的 API 签名确实存在。
 
+> ⚠️ **桩编译产出的 dll 绝对不能投放。** 实测该 dll 的程序集引用是
+> `gamepathstub, Version=1.0.0.0`，而不是 `StardewModdingAPI` / `Stardew Valley` ——
+> 放进 SMAPI 的 `Mods` 目录会加载失败。可部署的 dll 只能在装有正版游戏的机器上产出。
+> 脚本内置了这句警告，避免有人误用。
+
 > 桩是照着 bridge 代码里的**用法**反向写的。桩能编译通过只说明「代码内部自洽」，不说明「它和真实 API 对得上」。**6 处反射调用（`SaveGame.getSaveEnumerator()`、`Event.answerDialogueQuestion()`、`Event.festivalHost`、`Event.procession`、`Multiplayer.getUserName()`、`Game1.multiplayer`）仍必须在装有星露谷的机器上验证**，清单见 `bridge/README.md` 第 5 节。
 
-当前状态：桩编译**已通过**（0 error，4 warning），真实 API 校验**未做**。
+当前状态（2026-12-24 用宿主 dotnet 10.0.402 重跑）：桩编译**已通过**（0 error，1 warning），真实 API 校验**未做**。
+
+> 那次重跑顺带修掉了两个真实的空引用风险：`GameActions.cs` 的快照采集里
+> `Game1.player.UniqueMultiplayerID` 与 `Game1.player.farmName.Value` 都是直接解引用，
+> 而快照按 tick 采集、与世界加载存在竞态，`Game1.player` 可能为 null。已改为 `?.`。
 
 ### 桩编译踩过的坑（供后续维护）
 
@@ -349,6 +366,24 @@ CI 里的状态门禁直接用退出码：`0` 全绿、`3` 世界未加载、`4`
 | 环境 | 日期 | 结论 |
 |---|---|---|
 | WSL2 Ubuntu 22.04 / Docker 29.1.3 / Compose 2.40.3 / 3.8 GB 内存 | 2026-10-22 | 前置检查、配置渲染、端口冲突检测、三层状态与冒烟判定的**脚本逻辑**已实测通过（用 `e2e-fake-api.sh` 回放各相位）。**未实拉镜像**（1.5 GB），容器资源占用留待首次真实运行补记到本表。 |
+| WSL2 Ubuntu 22.04 / Docker 29.1.3 / 8 GB 内存 | 2026-12-24 | **镜像已真实拉取**（走 `docker.1panel.live`）：`sdvd/steam-service:preview` 242 MB。`sdvd/server:latest` 1.68 GB 也拉到，但实测其为 2026-01-07 构建的旧发布线，与 steam-service 不配套，**未用于运行**。配对版本 `1.5.0-preview.140` 正在拉取。**compose 渲染与 `docker compose config` 校验已通过**。`steam-service` 单独起容器实测 `/health` 返回 200 且自带 healthy 状态。 |
+
+### 本轮实测暴露并修复的问题（2026-12-24）
+
+这几条都是**只看源码/文档永远发现不了**的，记录在此以免复发：
+
+1. **`steam-service` 没有 `latest` 标签** —— 上游 compose 用同一个 `${IMAGE_VERSION}`
+   给两个仓库打标签，`IMAGE_VERSION=latest` 时侧车必然 `manifest unknown`。
+   部署模板原先默认 `latest`，等于「按默认值部署必然失败」。已改为配对版本标签。
+2. **`latest` 与 `preview` 是两条相隔 8 个月的发布线** —— 只修「没有 latest」还不够，
+   必须两侧同版本。已在部署模板、`.env.e2e.example`、渲染脚本里统一钉到
+   `1.5.0-preview.140`，并在渲染脚本里**硬拒绝** `latest`。
+3. **`steam-service` 的 healthcheck 不能抄旧的** —— 该镜像子命令只有
+   `setup/login/download/ticket/export-token/renew/serve`，**没有 `healthcheck`**。
+   改为 HTTP 探活 `http://127.0.0.1:3001/health`（实测 200）。
+4. **沙箱 compose 的 steam-auth 用了 server 镜像** —— `PLACEHOLDER_SERVER_IMAGE`
+   被两个服务共用，steam-auth 实际跑的是游戏服务端镜像。已拆成
+   `PLACEHOLDER_STEAM_IMAGE`。
 
 ## 已知环境坑
 

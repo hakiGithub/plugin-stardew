@@ -88,7 +88,7 @@ curl -s -X POST http://127.0.0.1:8081/platform/save \
 |---|---|---|
 | `API_KEY` | **是** | Bearer 令牌。为空 → 模组拒绝启动监听。**日志里从不打印其值**（只打印长度）。 |
 | `BRIDGE_LISTEN_PREFIX` | 否 | 覆盖监听前缀，默认 `http://127.0.0.1:8081/`。**只接受回环地址**（`127.0.0.1` / `localhost` / `[::1]`），其他值会被拒绝启动——这个变量存在的意义就是防止误配成 `http://+:8081/`。 |
-| `BRIDGE_BACKUP_DIR` | 否 | 备份输出目录（绝对路径）。**容器部署强烈建议设置**，例如 `/data/game/save-backups`（与 SMAPI 自带备份同目录，落在持久卷上）。默认回退到 `<游戏目录>/save-backups`。 |
+| `BRIDGE_BACKUP_DIR` | 否 | 备份输出目录（绝对路径）。**容器部署强烈建议设置**，例如 `/data/Stardew/save-backups`（游戏目录在持久卷上，见第 4 节）。默认回退到 `<游戏目录>/save-backups`。 |
 
 ---
 
@@ -128,8 +128,15 @@ Copy-Item .\manifest.json .\dist\stardew-platform-bridge\
 
 ### Docker（JunimoServer 官方镜像）
 
-上游启动脚本 `docker/rootfs/startapp.sh` 把 `GAME_DEST_DIR=/data/game` 下的
-`Mods/*` 拷进 `SMAPI_MODS_PATH=/data/Mods/smapi/`。所以：
+> ⚠️ **路径以实测镜像为准，不是以源码快照为准。** 下面的 `/data/Stardew` 是用
+> `sdvd/server:latest` 实跑 `docker run --entrypoint cat /startapp.sh` 核对出来的，
+> 与上游源码快照里写的 `/data/game` 不一致（见 `docs/adr/0002` 修订）。
+>
+> **把模组卷挂到 `/data/Mods` 是错的**：那是启动时被 `init_mods()` 先
+> `rm -rf /data/Mods/smapi/` 再重建的暂存区，用户模组会每次重启被清掉。
+
+上游启动脚本把 `GAME_DEST_DIR=/data/Stardew` 下的 `Mods/*` 拷进
+`SMAPI_MODS_PATH=/data/Mods/smapi/` 这个暂存区。所以：
 
 ```yaml
 # docker-compose.yml
@@ -137,9 +144,10 @@ services:
   server:
     environment:
       API_KEY: ${API_KEY}                       # 上游已用这个变量，本模组复用同一个
-      BRIDGE_BACKUP_DIR: /data/game/save-backups
+      BRIDGE_BACKUP_DIR: /data/Stardew/save-backups
     volumes:
-      - ./bridge/dist/stardew-platform-bridge:/data/game/Mods/stardew-platform-bridge:ro
+      - sdv-game-data:/data/Stardew              # 必须落在持久卷上
+      - ./bridge/dist/stardew-platform-bridge:/data/Stardew/Mods/stardew-platform-bridge:ro
 ```
 
 启动后确认日志里出现：
@@ -149,7 +157,8 @@ services:
 [stardew-platform-bridge] HTTP bridge listening on http://127.0.0.1:8081/
 ```
 
-`/data/game` 如果是只读挂载，改放 `/data/Mods/`（该目录 SMAPI 直接扫描）。
+`/data/Stardew` 必须是持久卷（游戏本体 1.5 GB 装在这里，镜像里没有）。
+**不要把模组放进 `/data/Mods`**，原因见上。
 
 ### 裸机 / Windows 主机
 
@@ -204,7 +213,7 @@ $env:API_KEY = "<强随机 key>"
 | B2 | **存档时的 farmhand 状态** | 上游 `SaveNow.cs:20-25` 明确写了：有其他玩家在线时 `saveFarmhands()` 会走 `ResetFarmhandState`，属于"可控测试流可用、运营态不安全"。因此本模组**默认拒绝**（409），必须 `{"force":true}` 才执行。 | 运营侧调用前先确认 `/platform/health` 或人数；空服务器最安全。 |
 | B3 | **恢复存档必须停机** | 游戏进程持有当前存档，运行中覆盖必然损坏。本模组在世界已加载时返回 409，只有 `force:true` 才动，并在日志里用 `Warn` 明确说明"必须重启"。 | 标准流程：停容器 →（可选）手动跑 restore → 启动。`force:true` 只给"我能接受当前世界作废"的场景。 |
 | B4 | **恢复前后的现场保护** | 现有存档会被复制到 `../Backups/<save>_<stamp>/`（**不在** `Saves/` 里，否则游戏会把它当成第二个存档）。 | 恢复错了就从这个目录拷回去。 |
-| B5 | **备份目录落点** | 默认 `<游戏目录>/save-backups`。容器里如果 `/data/game` 是镜像层或只读，备份会丢/失败。 | 一定设 `BRIDGE_BACKUP_DIR` 指到持久卷。 |
+| B5 | **备份目录落点** | 默认 `<游戏目录>/save-backups`。容器里如果 `/data/Stardew` 是镜像层或只读，备份会丢/失败。 | 一定设 `BRIDGE_BACKUP_DIR` 指到持久卷。 |
 | B6 | **`POST /platform/event` 只覆盖"主持人对话式"主事件** | 上游 `!event` 的实现是 `_eventCommandUsed = true` 让**它自己的每秒 tick** 去调用 `answerDialogueQuestion(host,"yes")`。我们绕过了那个 tick 直接调用同一函数，因此**不会**做上游的公告（"The Egg Hunt will begin in …"）和倒计时。 | 如果需要公告，platform 自己发聊天，或接受"直接开始"。 |
 | B7 | **无主机 NPC 的节日** | 幽灵节（Spirits Eve）/ 冬星宴（Feast of Winter Star）在上游是 `HasMainEvent = false`，本模组返回 409 并说明原因。 | 符合上游语义。 |
 | B8 | **`/platform/event` 与上游 `AlwaysOn` 的竞态** | 如果上游的倒计时同时在跑，两边都会 `answerDialogueQuestion("yes")`。 | 只在"上游还没开始"时调用；我们用 `procession` 做了弱探测（R5）。 |

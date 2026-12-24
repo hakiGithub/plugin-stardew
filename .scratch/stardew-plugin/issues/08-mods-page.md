@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 — 控制通道抽象 + REST 适配器 + 桩服务
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] 模组列表展示名称、版本、是否内置
 - [x] 能上传 zip 安装模组；上传有限速或大小上限，解压后大小也受约束
