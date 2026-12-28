@@ -19,6 +19,11 @@
         <gameplatform.version>1.0.0</gameplatform.version>
         <spring-boot.version>3.2.0</spring-boot.version>
         <lombok.version>1.18.30</lombok.version>
+        <plugin.id>plugin-stardew</plugin.id>
+        <plugin.class>com.gameplatform.plugin.stardew.StardewPlugin</plugin.class>
+        <plugin.version>${project.version}</plugin.version>
+        <plugin.provider>GamePlatform</plugin.provider>
+        <plugin.description>星露谷物语（Stardew Valley）游戏服务器增强插件</plugin.description>
     </properties>
 
     <dependencies>
@@ -107,6 +112,22 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.2</version>
+            </plugin>
+            <!-- PF4J Manifest：与其它插件一致，供 PF4J 从 MANIFEST.MF 读取描述信息 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Plugin-Id>${plugin.id}</Plugin-Id>
+                            <Plugin-Class>${plugin.class}</Plugin-Class>
+                            <Plugin-Version>${plugin.version}</Plugin-Version>
+                            <Plugin-Provider>${plugin.provider}</Plugin-Provider>
+                            <Plugin-Description>${plugin.description}</Plugin-Description>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
             </plugin>
         </plugins>
     </build>
