@@ -9,17 +9,11 @@
 | Node | 前端子应用（Vue 3 + Vite） | 18+（WSL 自带的 12 太旧） |
 | .NET SDK | 桥接 mod（C# SMAPI 插件） | 6.0（票 06/07 起需要） |
 
-## 一次性准备：安装平台 SDK 到本地仓库
+## SDK 依赖解析（Maven Central）
 
-插件以独立仓库形态构建（无平台父 pom），因此**必须先**把平台的 `api` 与 `plugin` 两个模块装进本地 Maven 仓库，否则 `provided` 依赖解析不到。
+插件以独立仓库形态构建（无平台父 pom），`io.github.hakigithub:gpm-plugin:1.0.0` 与 `gpm-api:1.0.0` 已发布到 Maven Central，构建时会直接在线下载到本地 Maven 仓库（本机为 `D:\dev\maven_repo`），无需先在平台仓库本地 `install`。
 
-```bash
-mvn -f <平台仓库>/backend/sdk/pom.xml install -DskipTests
-```
-
-安装后本地仓库（本机为 `D:\dev\maven_repo`）应出现 `io/github/hakigithub/gpm-api` 与 `io/github/hakigithub/gpm-plugin`。
-
-> 平台升级后需重跑此命令，再 `mvn clean package` 本插件，否则会用到旧的 API 面。
+> 平台升级 SDK 版本时，同步修改 `pom.xml` 中的 `gameplatform.version` 后 `mvn clean package` 即可（`provided` scope 仅编译期依赖，不会打进插件 JAR）。
 
 ## 后端：构建与测试
 

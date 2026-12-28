@@ -100,13 +100,9 @@ Bridge 设计要点（完整端点与状态码见 [bridge/README.md](bridge/READ
 | 前端子应用 | Node.js 18+ | `src/main/resources/ui/` |
 | Bridge SMAPI 模组 | .NET 6 SDK（`net6.0`）+ 星露谷游戏本体 DLL + SMAPI 引用 | `stardew-platform-bridge.dll` + `manifest.json` |
 
-### 1. 一次性安装平台 SDK
+### 1. 平台 SDK（Maven Central 自动解析）
 
-后端以 `provided` 依赖 `io.github.hakigithub:gpm-plugin:1.0.0` 与 `gpm-api:1.0.0`，构建前先装入本地 Maven 仓库（本地缓存版本过旧时会导致 `InstanceInfoProvider` 等符号编译失败）：
-
-```powershell
-mvn -f ..\game_platform_manger\backend\sdk\pom.xml install -DskipTests
-```
+后端以 `provided` 依赖 `io.github.hakigithub:gpm-plugin:1.0.0` 与 `gpm-api:1.0.0`，两者均已发布到 Maven Central，构建时自动下载到本地 Maven 仓库，无需本地预装。
 
 ### 2. 构建 Bridge 模组（若需内置或部署模组）
 
